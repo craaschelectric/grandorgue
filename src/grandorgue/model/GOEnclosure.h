@@ -40,6 +40,9 @@ private:
   // Use GetEnclosureValue() for the position that is actually in effect: it
   // differs from this while the enclosure follows another one.
   uint8_t m_MIDIValue;
+  // The value that was loaded or last explicitly saved. The autosave writes it
+  // instead of the live position.
+  uint8_t m_SavedMIDIValue;
 
   // Following another enclosure, as in "All Swells to Swell". Load() reads the
   // ODF keys FollowEnclosure and FollowSwitch into the two numbers; once all

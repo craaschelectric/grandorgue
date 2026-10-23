@@ -1,3 +1,4 @@
+- Added automatic saving of organ settings and combinations as they change, without the stop and enclosure state, and a MIDI-assignable object that saves, exits and shuts down the computer
 - Added live audio group to output channel gains to the remote control server
 - Added a remote control server for live voicing and audio group routing over the network, off by default
 - Added a live per-pipe voicing window for gain, tuning and tone balance: changes are heard on held notes while a slider moves, with Reset, and Save in the Organ settings dialog https://github.com/GrandOrgue/grandorgue/issues/2389

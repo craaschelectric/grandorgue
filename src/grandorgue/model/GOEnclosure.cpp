@@ -30,6 +30,7 @@ GOEnclosure::GOEnclosure(GOOrganModel &organModel)
     m_Displayed2(false),
     m_AmpMinimumLevel(0),
     m_MIDIValue(0),
+    m_SavedMIDIValue(0),
     m_FollowedEnclosureN(0),
     m_FollowSwitchN(0),
     mp_FollowedEnclosure(nullptr),
@@ -257,6 +258,7 @@ void GOEnclosure::LoadFromCmb(GOConfigReader &cfg, uint8_t defaultValue) {
     m_DefaultHighShelfAttenuationDb);
   SetEnclosureValue(cfg.ReadInteger(
     CMBSetting, m_group, WX_VALUE, 0, MAX_MIDI_VALUE, false, defaultValue));
+  m_SavedMIDIValue = m_MIDIValue;
 }
 
 void GOEnclosure::Init(
@@ -318,7 +320,9 @@ void GOEnclosure::Load(GOConfigReader &cfg, const wxString &group) {
 void GOEnclosure::Save(GOConfigWriter &cfg) {
   GOMidiReceivingSendingObject::Save(cfg);
   cfg.WriteInteger(m_group, WX_AMP_MINIMUM_LEVEL, m_AmpMinimumLevel);
-  cfg.WriteInteger(m_group, WX_VALUE, m_MIDIValue);
+  if (!cfg.IsLiveStateExcluded())
+    m_SavedMIDIValue = m_MIDIValue;
+  cfg.WriteInteger(m_group, WX_VALUE, m_SavedMIDIValue);
   cfg.WriteFloat(m_group, WX_LOW_SHELF_FREQUENCY, m_LowShelfFrequency);
   cfg.WriteFloat(m_group, WX_LOW_SHELF_ATTENUATION_DB, m_LowShelfAttenuationDb);
   cfg.WriteFloat(m_group, WX_HIGH_SHELF_FREQUENCY, m_HighShelfFrequency);
