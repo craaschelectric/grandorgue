@@ -15,6 +15,7 @@
 #include "gui/dialogs/GOMidiObjectstDialog.h"
 #include "gui/dialogs/midi-event/GOMidiEventDialog.h"
 #include "gui/dialogs/organ-settings/GOOrganSettingsDialog.h"
+#include "model/GODrawstop.h"
 #include "gui/frames/GOMainWindowData.h"
 #include "gui/frames/GOStopsWindow.h"
 #include "gui/panels/GOGUIBankedGeneralsPanel.h"
@@ -287,6 +288,12 @@ void GOGuiOrgan::ShowMIDIEventDialog(
       obj,
       true,
       pDialogListener);
+
+    GODrawstop *const pDrawstop = dynamic_cast<GODrawstop *>(&obj);
+
+    // The voicing of a stop is opened from Organ Settings in this branch
+    if (pDrawstop && !pDrawstop->IsReadOnly())
+      dlg->AddStartupTab(*pDrawstop, std::function<void()>());
     dlg->RegisterMIDIListener(mp_controller->GetMidi());
     dlg->SetModificationListener(&*mp_controller);
     registerWindow(GOGuiOrgan::MIDI_EVENT, &obj, dlg);
