@@ -6,11 +6,14 @@
 
 #include "GORemoteControlServer.h"
 
+#include <set>
+
 #include <wx/intl.h>
 #include <wx/log.h>
 #include <wx/socket.h>
 
 #include "config/GOConfig.h"
+#include "sound/GOSoundSystem.h"
 
 #include "GOOrganController.h"
 
@@ -22,10 +25,15 @@ const int ID_REMOTE_CLIENT = 2;
 } // namespace
 
 GORemoteControlServer::GORemoteControlServer(
-  GOConfig &config, std::function<void()> fOnPipesChanged)
+  GOConfig &config,
+  GOSoundSystem &soundSystem,
+  std::function<void()> fOnPipesChanged,
+  std::function<bool()> fRestartSound)
   : r_config(config),
+    r_SoundSystem(soundSystem),
     p_OrganController(nullptr),
     f_OnPipesChanged(fOnPipesChanged),
+    f_RestartSound(fRestartSound),
     m_handler(*this, config.RemoteControlToken()) {
   Bind(
     wxEVT_SOCKET,
@@ -100,6 +108,20 @@ bool GORemoteControlServer::SaveOrgan() {
   return p_OrganController && p_OrganController->Save();
 }
 
+void GORemoteControlServer::PrepareAudioGroupRouting(
+  GOPipeConfigNode &node, const wxString &effectiveAudioGroup) {
+  if (p_OrganController) {
+    std::set<unsigned> windchestNs;
+    std::set<std::pair<unsigned, unsigned>> windchestGroups;
+    const unsigned audioGroupId = r_config.GetAudioGroupId(effectiveAudioGroup);
+
+    p_OrganController->CollectWindchestsForNode(node, windchestNs);
+    for (unsigned windchestN : windchestNs)
+      windchestGroups.insert({windchestN, audioGroupId});
+    p_OrganController->EnsureSoundRoutingFor(windchestGroups);
+  }
+}
+
 void GORemoteControlServer::OnPipesChanged() {
   if (f_OnPipesChanged)
     f_OnPipesChanged();
@@ -115,6 +137,87 @@ bool GORemoteControlServer::ApplyAudioOutputs() {
 }
 
 void GORemoteControlServer::SaveConfig() { r_config.Flush(); }
+
+unsigned GORemoteControlServer::GetSampleRate() {
+  return r_config.SampleRate();
+}
+
+unsigned GORemoteControlServer::GetSamplesPerBuffer() {
+  return r_config.SamplesPerBuffer();
+}
+
+std::vector<GORemoteCommandHandler::AudioDeviceInfo> GORemoteControlServer::
+  ListAudioDevices() {
+  std::vector<GORemoteCommandHandler::AudioDeviceInfo> devices;
+
+  // Listing opens and closes every device, so the sound is closed for it
+  for (const GOSoundDevInfo &devInfo :
+       r_SoundSystem.GetAudioDevices(r_config.GetSoundPortsConfig()))
+    devices.push_back(
+      {devInfo.GetFullName(), devInfo.GetChannels(), devInfo.IsDefault()});
+  if (f_RestartSound)
+    f_RestartSound();
+  return devices;
+}
+
+bool GORemoteControlServer::ApplyAudioSetup(
+  const std::vector<wxString> &audioGroups,
+  unsigned sampleRate,
+  unsigned samplesPerBuffer,
+  const std::vector<GORemoteCommandHandler::AudioDeviceSetup> &devices,
+  std::string &outError) {
+  const std::vector<GOSoundDevInfo> availableDevices
+    = r_SoundSystem.GetAudioDevices(r_config.GetSoundPortsConfig());
+  const std::vector<GOAudioDeviceConfig> &oldConfigs
+    = r_config.GetAudioDeviceConfig();
+  std::vector<GOAudioDeviceConfig> newConfigs;
+
+  for (const GORemoteCommandHandler::AudioDeviceSetup &device : devices) {
+    GOAudioDeviceNode node;
+    bool isFound = false;
+
+    // A device that is configured already keeps its name pattern
+    for (const GOAudioDeviceConfig &oldConfig : oldConfigs)
+      if (!isFound && oldConfig.GetLogicalName() == device.name) {
+        node = oldConfig;
+        isFound = true;
+      }
+    for (const GOSoundDevInfo &devInfo : availableDevices)
+      if (!isFound && devInfo.GetFullName() == device.name) {
+        if (device.channels.size() > devInfo.GetChannels())
+          outError = "the device " + std::string(device.name.utf8_str())
+            + " has only " + std::to_string(devInfo.GetChannels())
+            + " channels";
+        GOSoundSystem::FillDeviceNamePattern(devInfo, node);
+        isFound = true;
+      }
+    if (!isFound)
+      outError
+        = "no audio device is named " + std::string(device.name.utf8_str());
+    node.SetDesiredLatenct(device.latencyMs);
+
+    GOAudioDeviceConfig &newConfig
+      = newConfigs.emplace_back(node, (uint8_t)device.channels.size());
+
+    for (unsigned nChannels = device.channels.size(), channelI = 0;
+         channelI < nChannels;
+         channelI++)
+      for (const auto &route : device.channels[channelI]) {
+        newConfig.SetOutputVolume(
+          channelI, route.GetName(), true, route.GetLeft());
+        newConfig.SetOutputVolume(
+          channelI, route.GetName(), false, route.GetRight());
+      }
+  }
+  if (outError.empty()) {
+    r_config.SetAudioGroups(audioGroups);
+    r_config.SampleRate(sampleRate);
+    r_config.SamplesPerBuffer(samplesPerBuffer);
+    r_config.SetAudioDeviceConfig(newConfigs);
+  }
+  // Listing the devices has closed the sound: open it again in any case
+  return f_RestartSound && f_RestartSound();
+}
 
 void GORemoteControlServer::OnServerEvent(wxSocketEvent &event) {
   if (o_server && event.GetSocketEvent() == wxSOCKET_CONNECTION) {

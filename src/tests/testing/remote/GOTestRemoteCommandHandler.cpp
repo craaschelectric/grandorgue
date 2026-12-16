@@ -111,6 +111,10 @@ public:
     return true;
   }
   void OnPipesChanged() override { m_NChanges++; }
+  unsigned m_NRoutingPreparations = 0;
+  void PrepareAudioGroupRouting(GOPipeConfigNode &, const wxString &) override {
+    m_NRoutingPreparations++;
+  }
   std::vector<GOAudioDeviceConfig> &GetAudioDeviceConfigs() override {
     return m_devices;
   }
@@ -119,6 +123,30 @@ public:
     return m_IsLiveApplicable;
   }
   void SaveConfig() override { m_NConfigSaves++; }
+  unsigned GetSampleRate() override { return 48000; }
+  unsigned GetSamplesPerBuffer() override { return 256; }
+  std::vector<GORemoteCommandHandler::AudioDeviceInfo> ListAudioDevices()
+    override {
+    return {{wxT("ALSA: HAT 8 channels"), 8, true}};
+  }
+
+  std::vector<wxString> m_SetupGroups;
+  unsigned m_SetupSampleRate = 0;
+  unsigned m_SetupSamplesPerBuffer = 0;
+  std::vector<GORemoteCommandHandler::AudioDeviceSetup> m_SetupDevices;
+
+  bool ApplyAudioSetup(
+    const std::vector<wxString> &audioGroups,
+    unsigned sampleRate,
+    unsigned samplesPerBuffer,
+    const std::vector<GORemoteCommandHandler::AudioDeviceSetup> &devices,
+    std::string &outError) override {
+    m_SetupGroups = audioGroups;
+    m_SetupSampleRate = sampleRate;
+    m_SetupSamplesPerBuffer = samplesPerBuffer;
+    m_SetupDevices = devices;
+    return true;
+  }
 };
 
 /** @return the gain of a group in a channel of the first device, in dB */
@@ -150,6 +178,7 @@ void GOTestRemoteCommandHandler::run() {
   GO_RUN_TEST(TestRoute())
   GO_RUN_TEST(TestSaveAndErrors())
   GO_RUN_TEST(TestOutputMatrix())
+  GO_RUN_TEST(TestAudioSetup())
 }
 
 void GOTestRemoteCommandHandler::TestTokenIsRequired() {
@@ -324,6 +353,9 @@ void GOTestRemoteCommandHandler::TestRoute() {
     "route should set the audio group of the rank");
   this->GOAssert(target.m_NChanges == 1, "route should refresh the windows");
   this->GOAssert(
+    target.m_NRoutingPreparations == 1,
+    "route should prepare the sound routing first");
+  this->GOAssert(
     contains(
       handler.HandleLine(
         "{\"cmd\":\"route\",\"node\":[\"Great\"],\"group\":\"Nowhere\"}",
@@ -341,6 +373,21 @@ void GOTestRemoteCommandHandler::TestRoute() {
   this->GOAssert(
     tree.o_rank1->GetPipeConfig().GetAudioGroup().IsEmpty(),
     "an empty group should make the rank inherit");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"release_tail\",\"node\":[\"Great\",\"Principal 8'\"],"
+        "\"ms\":800}",
+        session),
+      "\"effective_release_tail\":800")
+      && tree.o_rank1->GetPipeConfig().GetReleaseTail() == 800,
+    "release_tail should set the release tail of the rank");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"release_tail\",\"node\":[\"Great\"],\"ms\":5000}", session),
+      "\"ok\":false"),
+    "a release tail over 3000 ms should be refused");
 }
 
 void GOTestRemoteCommandHandler::TestSaveAndErrors() {
@@ -440,4 +487,69 @@ void GOTestRemoteCommandHandler::TestOutputMatrix() {
       handler.HandleLine("{\"cmd\":\"save_config\"}", session), "\"ok\":true")
       && target.m_NConfigSaves == 1,
     "save_config should write the settings");
+}
+
+void GOTestRemoteCommandHandler::TestAudioSetup() {
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"audio_devices\"}", session),
+      "{\"name\":\"ALSA: HAT 8 channels\",\"channels\":8,\"default\":true}"),
+    "audio_devices should list the devices");
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"outputs\"}", session),
+      "\"sample_rate\":48000,\"samples_per_buffer\":256"),
+    "outputs should give the sample rate and the buffer size");
+
+  const std::string response = handler.HandleLine(
+    "{\"cmd\":\"audio_setup\",\"groups\":[\"Great\",\"Pedal\"],"
+    "\"samples_per_buffer\":128,\"devices\":[{\"name\":\"ALSA: HAT 8 "
+    "channels\",\"latency_ms\":20,\"channels\":[[{\"group\":\"Great\","
+    "\"left\":0}],[{\"group\":\"Great\",\"right\":-3},{\"group\":"
+    "\"Pedal\",\"left\":0,\"right\":0}]]}]}",
+    session);
+
+  this->GOAssert(
+    contains(response, "\"ok\":true")
+      && contains(response, "\"sound_open\":true"),
+    "audio_setup should succeed: " + response);
+  this->GOAssert(
+    target.m_SetupGroups.size() == 2 && target.m_SetupGroups[1] == wxT("Pedal")
+      && target.m_SetupSampleRate == 48000
+      && target.m_SetupSamplesPerBuffer == 128,
+    "audio_setup should hand over the groups and keep the sample rate");
+
+  const auto &devices = target.m_SetupDevices;
+
+  this->GOAssert(
+    devices.size() == 1 && devices[0].latencyMs == 20
+      && devices[0].channels.size() == 2 && devices[0].channels[1].size() == 2
+      && devices[0].channels[1][0].GetRight() == -3.0f
+      && devices[0].channels[1][0].GetLeft() == GOSoundConversions::MUTE_GAIN_DB
+      && devices[0].channels[1][1].GetName() == wxT("Pedal"),
+    "audio_setup should hand over the channel matrix");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"audio_setup\",\"groups\":[\"A\",\"A\"],\"devices\":"
+        "[{\"name\":\"x\",\"channels\":[[]]}]}",
+        session),
+      "unique")
+      && contains(
+        handler.HandleLine(
+          "{\"cmd\":\"audio_setup\",\"groups\":[\"A\"],\"devices\":"
+          "[{\"name\":\"x\",\"channels\":[[{\"group\":\"B\",\"left\":0}]]}]}",
+          session),
+        "not in groups")
+      && contains(
+        handler.HandleLine(
+          "{\"cmd\":\"audio_setup\",\"groups\":[\"A\"],\"devices\":[]}",
+          session),
+        "devices must be"),
+    "audio_setup should refuse duplicate groups, unknown groups and no "
+    "devices");
 }

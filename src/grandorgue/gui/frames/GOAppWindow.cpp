@@ -413,10 +413,23 @@ GOAppWindow::GOAppWindow(
   m_listener.Register(&r_MidiSystem);
   m_isMeterReady = true;
 
-  o_RemoteControl = std::make_unique<GORemoteControlServer>(r_config, [this]() {
-    if (mp_organ)
-      mp_organ->OnRemotePipesChanged();
-  });
+  o_RemoteControl = std::make_unique<GORemoteControlServer>(
+    r_config,
+    r_SoundSystem,
+    [this]() {
+      if (mp_organ)
+        mp_organ->OnRemotePipesChanged();
+    },
+    [this]() {
+      // The same as after OK in the Settings dialog: the organ stays loaded
+      EnsureSoundMidiClosed();
+      r_config.Flush();
+
+      const bool isOpen = EnsureSoundMidiOpen();
+
+      EnsureOrganStartedIfReady();
+      return isOpen;
+    });
   o_RemoteControl->EnsureStarted();
 }
 

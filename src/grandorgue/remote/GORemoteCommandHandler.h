@@ -13,9 +13,9 @@
 
 #include <wx/string.h>
 
+#include "config/GOAudioDeviceConfig.h"
 #include "model/pipe-config/GOPipeVoicing.h"
 
-class GOAudioDeviceConfig;
 class GOPipeConfigNode;
 
 namespace YAML {
@@ -37,6 +37,26 @@ class Node;
  */
 class GORemoteCommandHandler {
 public:
+  /** An audio output device that GrandOrgue can open */
+  struct AudioDeviceInfo {
+    /** The full name, as the Audio Output settings show it */
+    wxString name;
+    unsigned nChannels;
+    bool isDefault;
+  };
+
+  /** One output device of a new audio setup */
+  struct AudioDeviceSetup {
+    /**
+     * The full name of an available device, or the logical name of a device
+     * that is configured already
+     */
+    wxString name;
+    unsigned latencyMs;
+    /** For every channel of the device, the audio groups routed to it */
+    std::vector<std::vector<GOAudioDeviceConfig::GroupOutput>> channels;
+  };
+
   /** What the commands act on. Implemented by the server for the live organ */
   class Target {
   public:
@@ -62,6 +82,15 @@ public:
      * the local windows show the new values
      */
     virtual void OnPipesChanged() = 0;
+    /**
+     * Makes the sound engine ready for the pipes below a node to sound in an
+     * audio group. Must be called before the audio group of the node changes
+     * @param node the node about to be routed
+     * @param effectiveAudioGroup the audio group its pipes will sound in
+     */
+    virtual void PrepareAudioGroupRouting(
+      GOPipeConfigNode &node, const wxString &effectiveAudioGroup)
+      = 0;
 
     /**
      * @return the audio output devices with their audio group to channel
@@ -81,6 +110,34 @@ public:
      * the settings file
      */
     virtual void SaveConfig() = 0;
+    /** @return the sample rate and the samples per buffer of the settings */
+    virtual unsigned GetSampleRate() = 0;
+    virtual unsigned GetSamplesPerBuffer() = 0;
+    /**
+     * Lists the audio output devices. The sound is closed for that and opened
+     * again, so the organ is silent for about a second
+     * @return the devices
+     */
+    virtual std::vector<AudioDeviceInfo> ListAudioDevices() = 0;
+    /**
+     * Replaces the audio groups, the sample rate, the buffer size and the
+     * output devices with their channel matrix, as OK in the Audio Output
+     * settings does: the sound is closed and opened again with the organ
+     * kept loaded, and the settings file is written
+     * @param audioGroups the names of the audio groups
+     * @param sampleRate the sample rate
+     * @param samplesPerBuffer the samples per buffer
+     * @param devices the output devices
+     * @param outError the reason when it fails
+     * @return whether the sound is open again with the new setup
+     */
+    virtual bool ApplyAudioSetup(
+      const std::vector<wxString> &audioGroups,
+      unsigned sampleRate,
+      unsigned samplesPerBuffer,
+      const std::vector<AudioDeviceSetup> &devices,
+      std::string &outError)
+      = 0;
   };
 
   /** The state of one connected client */

@@ -22,6 +22,7 @@ class wxSocketServer;
 
 class GOConfig;
 class GOOrganController;
+class GOSoundSystem;
 
 /**
  * The TCP server of the remote control protocol. Every line that a client
@@ -55,12 +56,18 @@ private:
   };
 
   GOConfig &r_config;
+  GOSoundSystem &r_SoundSystem;
 
   /** The open organ, nullptr if none */
   GOOrganController *p_OrganController;
 
   /** Called after a command has changed pipes, to refresh the local windows */
   std::function<void()> f_OnPipesChanged;
+  /**
+   * Closes the sound and opens it again with the current settings, starting
+   * the loaded organ again. Returns whether the sound is open
+   */
+  std::function<bool()> f_RestartSound;
 
   GORemoteCommandHandler m_handler;
 
@@ -75,9 +82,21 @@ private:
   std::vector<wxString> GetAudioGroups() override;
   bool SaveOrgan() override;
   void OnPipesChanged() override;
+  void PrepareAudioGroupRouting(
+    GOPipeConfigNode &node, const wxString &effectiveAudioGroup) override;
   std::vector<GOAudioDeviceConfig> &GetAudioDeviceConfigs() override;
   bool ApplyAudioOutputs() override;
   void SaveConfig() override;
+  unsigned GetSampleRate() override;
+  unsigned GetSamplesPerBuffer() override;
+  std::vector<GORemoteCommandHandler::AudioDeviceInfo> ListAudioDevices()
+    override;
+  bool ApplyAudioSetup(
+    const std::vector<wxString> &audioGroups,
+    unsigned sampleRate,
+    unsigned samplesPerBuffer,
+    const std::vector<GORemoteCommandHandler::AudioDeviceSetup> &devices,
+    std::string &outError) override;
 
   void OnServerEvent(wxSocketEvent &event);
   void OnClientEvent(wxSocketEvent &event);
@@ -103,10 +122,16 @@ private:
 public:
   /**
    * @param config the settings with the port, the address and the token
+   * @param soundSystem the sound system, for listing the audio devices
    * @param fOnPipesChanged called after a command has changed pipes
+   * @param fRestartSound closes the sound and opens it again with the
+   *   current settings and the loaded organ; returns whether it is open
    */
   GORemoteControlServer(
-    GOConfig &config, std::function<void()> fOnPipesChanged);
+    GOConfig &config,
+    GOSoundSystem &soundSystem,
+    std::function<void()> fOnPipesChanged,
+    std::function<bool()> fRestartSound);
 
   ~GORemoteControlServer() override;
 

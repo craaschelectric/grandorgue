@@ -31,7 +31,8 @@ private:
   /* ramp, delta_all and revert */
   void TestRampDeltaRevert();
 
-  /* route sets the audio group of a node; an unknown group is refused */
+  /* route sets the audio group of a node and release_tail its release tail;
+   * an unknown group or a too long tail is refused */
   void TestRoute();
 
   /* save calls the target; bad JSON and unknown commands are errors */
@@ -40,6 +41,12 @@ private:
   /* outputs lists the audio group to channel matrix, channel_gain changes it
    * and applies it live, save_config writes the settings */
   void TestOutputMatrix();
+
+  /**
+   * Checks that audio_devices lists the devices and that audio_setup checks
+   * and hands over the groups, the rates and the device channels
+   */
+  void TestAudioSetup();
 
 public:
   GOTestRemoteCommandHandler() {}

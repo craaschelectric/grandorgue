@@ -89,6 +89,10 @@ void append_tree_json(GOPipeConfigNode &node, std::string &ioJson) {
               to_utf8(node.GetPipeConfig().GetAudioGroup()));
   ioJson += ",\"effective_audio_group\":"
     + GORemoteCommandHandler::quoteJson(to_utf8(node.GetEffectiveAudioGroup()));
+  ioJson += ",\"release_tail\":"
+    + std::to_string(node.GetPipeConfig().GetReleaseTail());
+  ioJson += ",\"effective_release_tail\":"
+    + std::to_string(node.GetEffectiveReleaseTail());
   ioJson += ",\"notes\":[" + notes + "]";
   ioJson += ",\"children\":[" + children + "]}";
 }
@@ -258,11 +262,15 @@ bool GORemoteCommandHandler::Execute(
       devices += devices.empty() ? "" : ",";
       devices += "{\"device\":" + std::to_string(deviceI)
         + ",\"name\":" + quoteJson(to_utf8(device.GetLogicalName()))
+        + ",\"latency_ms\":" + std::to_string(device.GetDesiredLatency())
         + ",\"channels\":[" + channels + "]}";
       deviceI++;
     }
     isOk = true;
-    outResult = ",\"devices\":[" + devices + "]";
+    outResult = ",\"sample_rate\":" + std::to_string(r_target.GetSampleRate())
+      + ",\"samples_per_buffer\":"
+      + std::to_string(r_target.GetSamplesPerBuffer()) + ",\"devices\":["
+      + devices + "]";
   } else if (cmd == "channel_gain") {
     std::vector<GOAudioDeviceConfig> &devices
       = r_target.GetAudioDeviceConfigs();
@@ -299,6 +307,115 @@ bool GORemoteCommandHandler::Execute(
   } else if (cmd == "save_config") {
     r_target.SaveConfig();
     isOk = true;
+  } else if (cmd == "audio_devices") {
+    std::string devices;
+
+    for (const auto &device : r_target.ListAudioDevices()) {
+      devices += devices.empty() ? "" : ",";
+      devices += "{\"name\":" + quoteJson(to_utf8(device.name))
+        + ",\"channels\":" + std::to_string(device.nChannels)
+        + ",\"default\":" + (device.isDefault ? "true" : "false") + "}";
+    }
+    isOk = true;
+    outResult = ",\"devices\":[" + devices + "]";
+  } else if (cmd == "audio_setup") {
+    const YAML::Node groupsNode = request["groups"];
+    const YAML::Node devicesNode = request["devices"];
+    const unsigned sampleRate = request["sample_rate"]
+      ? request["sample_rate"].as<unsigned>()
+      : r_target.GetSampleRate();
+    const unsigned samplesPerBuffer = request["samples_per_buffer"]
+      ? request["samples_per_buffer"].as<unsigned>()
+      : r_target.GetSamplesPerBuffer();
+    std::vector<wxString> audioGroups;
+    std::vector<AudioDeviceSetup> devices;
+    std::string error;
+
+    if (!groupsNode || !groupsNode.IsSequence() || groupsNode.size() == 0)
+      error = "groups must be a list of audio group names";
+    for (unsigned nGroups = error.empty() ? groupsNode.size() : 0, groupI = 0;
+         groupI < nGroups;
+         groupI++) {
+      const wxString group
+        = wxString::FromUTF8(groupsNode[groupI].as<std::string>());
+
+      if (
+        group.IsEmpty()
+        || std::find(audioGroups.begin(), audioGroups.end(), group)
+          != audioGroups.end())
+        error = "audio group names must be unique and not empty";
+      audioGroups.push_back(group);
+    }
+    if (error.empty() && (sampleRate < 1000 || sampleRate > 192000))
+      error = "sample_rate must be from 1000 to 192000";
+    if (error.empty() && (samplesPerBuffer < 1 || samplesPerBuffer > 1024))
+      error = "samples_per_buffer must be from 1 to 1024";
+    if (
+      error.empty()
+      && (!devicesNode || !devicesNode.IsSequence() || devicesNode.size() == 0))
+      error = "devices must be a list of output devices";
+    for (unsigned nDevices = error.empty() ? devicesNode.size() : 0,
+                  deviceI = 0;
+         deviceI < nDevices;
+         deviceI++) {
+      const YAML::Node deviceNode = devicesNode[deviceI];
+      const YAML::Node channelsNode = deviceNode["channels"];
+      AudioDeviceSetup device;
+
+      device.name = deviceNode["name"]
+        ? wxString::FromUTF8(deviceNode["name"].as<std::string>())
+        : wxString();
+      device.latencyMs = deviceNode["latency_ms"]
+        ? deviceNode["latency_ms"].as<unsigned>()
+        : 50;
+      if (
+        device.name.IsEmpty() || !channelsNode || !channelsNode.IsSequence()
+        || channelsNode.size() == 0 || channelsNode.size() > 255)
+        error = "every device needs a name and a list of 1 to 255 channels";
+      for (unsigned nChannels = error.empty() ? channelsNode.size() : 0,
+                    channelI = 0;
+           channelI < nChannels;
+           channelI++) {
+        const YAML::Node routesNode = channelsNode[channelI];
+        std::vector<GOAudioDeviceConfig::GroupOutput> routes;
+
+        for (unsigned nRoutes = routesNode.IsSequence() ? routesNode.size() : 0,
+                      routeI = 0;
+             routeI < nRoutes;
+             routeI++) {
+          const YAML::Node routeNode = routesNode[routeI];
+          const wxString group = routeNode["group"]
+            ? wxString::FromUTF8(routeNode["group"].as<std::string>())
+            : wxString();
+          const bool isKnownGroup
+            = std::find(audioGroups.begin(), audioGroups.end(), group)
+            != audioGroups.end();
+
+          if (isKnownGroup)
+            routes.emplace_back(
+              group,
+              routeNode["left"] ? gain_or_mute(routeNode["left"])
+                                : GOSoundConversions::MUTE_GAIN_DB,
+              routeNode["right"] ? gain_or_mute(routeNode["right"])
+                                 : GOSoundConversions::MUTE_GAIN_DB);
+          else
+            error = "a channel routes an audio group that is not in groups";
+        }
+        device.channels.push_back(routes);
+      }
+      devices.push_back(device);
+    }
+    if (error.empty()) {
+      const bool isSoundOpen = r_target.ApplyAudioSetup(
+        audioGroups, sampleRate, samplesPerBuffer, devices, error);
+
+      isOk = error.empty();
+      hasChangedPipes = isOk;
+      outResult = isOk
+        ? std::string(",\"sound_open\":") + (isSoundOpen ? "true" : "false")
+        : error;
+    } else
+      outResult = error;
   } else if (!hasOrgan)
     outResult = ERROR_NO_ORGAN;
   else if (cmd == "tree") {
@@ -327,6 +444,22 @@ bool GORemoteCommandHandler::Execute(
       outResult = ",\"notes\":" + format_notes(voicing.GetVoicedMidiNotes());
     } else
       outResult = "nodes must be a list of existing node paths";
+  } else if (cmd == "release_tail") {
+    GOPipeConfigNode *pNode
+      = request["node"] ? FindNode(request["node"]) : nullptr;
+    const int releaseTailMs = request["ms"] ? request["ms"].as<int>() : -1;
+
+    if (!pNode)
+      outResult = "node must be an existing node path";
+    else if (releaseTailMs < 0 || releaseTailMs > 3000)
+      outResult = "ms must be from 0 (no limit of its own) to 3000";
+    else {
+      pNode->GetPipeConfig().SetReleaseTail((uint16_t)releaseTailMs);
+      isOk = true;
+      hasChangedPipes = true;
+      outResult = ",\"effective_release_tail\":"
+        + std::to_string(pNode->GetEffectiveReleaseTail());
+    }
   } else if (cmd == "route") {
     GOPipeConfigNode *pNode
       = request["node"] ? FindNode(request["node"]) : nullptr;
@@ -342,6 +475,11 @@ bool GORemoteCommandHandler::Execute(
     else if (!request["group"] || !isKnownGroup)
       outResult = "group must be an audio group name or empty to inherit";
     else {
+      const GOPipeConfigNode *pParent = pNode->GetParent();
+
+      r_target.PrepareAudioGroupRouting(
+        *pNode,
+        group.IsEmpty() && pParent ? pParent->GetEffectiveAudioGroup() : group);
       pNode->GetPipeConfig().SetAudioGroup(group);
       isOk = true;
       hasChangedPipes = true;
