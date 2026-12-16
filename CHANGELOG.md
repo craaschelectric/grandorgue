@@ -1,3 +1,4 @@
+- Added live audio group to output channel gains to the remote control server
 - Added a remote control server for live voicing and audio group routing over the network, off by default
 - Added a live per-pipe voicing window for gain, tuning and tone balance: changes are heard on held notes while a slider moves, with Reset, and Save in the Organ settings dialog https://github.com/GrandOrgue/grandorgue/issues/2389
 - Fixed the audio output gain of exactly +40 dB being muted instead of applied

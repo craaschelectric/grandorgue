@@ -6,12 +6,15 @@
 
 #include "GORemoteCommandHandler.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
 #include <yaml-cpp/yaml.h>
 
+#include "config/GOAudioDeviceConfig.h"
 #include "model/pipe-config/GOPipeConfigNode.h"
+#include "sound/dsp-kernels/GOSoundConversions.h"
 
 namespace {
 
@@ -29,6 +32,25 @@ std::string to_utf8(const wxString &str) {
   const wxScopedCharBuffer utf8 = str.utf8_str();
 
   return std::string(utf8.data(), utf8.length());
+}
+
+/** @return the gain in dB, or null if the output is muted */
+std::string format_gain(float gainDb) {
+  return GOAudioDeviceConfig::isEnabled(gainDb) ? format_number(gainDb)
+                                                : std::string("null");
+}
+
+/**
+ * Reads an output gain of the protocol: a number in dB, null or a number
+ * below GOSoundConversions::MIN_GAIN_DB mutes the output
+ */
+float gain_or_mute(const YAML::Node &value) {
+  const float gainDb
+    = value.IsNull() ? GOSoundConversions::MUTE_GAIN_DB : value.as<float>();
+
+  return GOAudioDeviceConfig::isEnabled(gainDb)
+    ? std::min(gainDb, GOSoundConversions::MAX_GAIN_DB)
+    : GOSoundConversions::MUTE_GAIN_DB;
 }
 
 std::string format_optional(const std::optional<float> &value) {
@@ -212,6 +234,71 @@ bool GORemoteCommandHandler::Execute(
     }
     isOk = true;
     outResult = ",\"groups\":[" + groups + "]";
+  } else if (cmd == "outputs") {
+    std::string devices;
+    unsigned deviceI = 0;
+
+    for (const GOAudioDeviceConfig &device : r_target.GetAudioDeviceConfigs()) {
+      const auto &channelOutputs = device.GetChannelOututs();
+      std::string channels;
+
+      for (unsigned channelI = 0; channelI < device.GetChannels(); channelI++) {
+        std::string routes;
+
+        if (channelI < channelOutputs.size())
+          for (const auto &groupOutput : channelOutputs[channelI]) {
+            routes += routes.empty() ? "" : ",";
+            routes += "{\"group\":" + quoteJson(to_utf8(groupOutput.GetName()))
+              + ",\"left\":" + format_gain(groupOutput.GetLeft())
+              + ",\"right\":" + format_gain(groupOutput.GetRight()) + "}";
+          }
+        channels += channels.empty() ? "" : ",";
+        channels += "[" + routes + "]";
+      }
+      devices += devices.empty() ? "" : ",";
+      devices += "{\"device\":" + std::to_string(deviceI)
+        + ",\"name\":" + quoteJson(to_utf8(device.GetLogicalName()))
+        + ",\"channels\":[" + channels + "]}";
+      deviceI++;
+    }
+    isOk = true;
+    outResult = ",\"devices\":[" + devices + "]";
+  } else if (cmd == "channel_gain") {
+    std::vector<GOAudioDeviceConfig> &devices
+      = r_target.GetAudioDeviceConfigs();
+    const int deviceI = request["device"] ? request["device"].as<int>() : -1;
+    const int channelI = request["channel"] ? request["channel"].as<int>() : -1;
+    const wxString group = request["group"]
+      ? wxString::FromUTF8(request["group"].as<std::string>())
+      : wxString();
+    bool isKnownGroup = false;
+
+    for (const wxString &existing : r_target.GetAudioGroups())
+      isKnownGroup = isKnownGroup || existing == group;
+    if (deviceI < 0 || deviceI >= (int)devices.size())
+      outResult = "device must be the index of an audio output device";
+    else if (channelI < 0 || channelI >= (int)devices[deviceI].GetChannels())
+      outResult = "channel must be a channel index of the device";
+    else if (!isKnownGroup)
+      outResult = "group must be an audio group name";
+    else if (!request["left"] && !request["right"])
+      outResult = "left or right gain in dB is required";
+    else {
+      GOAudioDeviceConfig &device = devices[deviceI];
+
+      if (request["left"])
+        device.SetOutputVolume(
+          channelI, group, true, gain_or_mute(request["left"]));
+      if (request["right"])
+        device.SetOutputVolume(
+          channelI, group, false, gain_or_mute(request["right"]));
+      isOk = true;
+      outResult = std::string(",\"live\":")
+        + (r_target.ApplyAudioOutputs() ? "true" : "false");
+    }
+  } else if (cmd == "save_config") {
+    r_target.SaveConfig();
+    isOk = true;
   } else if (!hasOrgan)
     outResult = ERROR_NO_ORGAN;
   else if (cmd == "tree") {

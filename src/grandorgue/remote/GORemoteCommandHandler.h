@@ -15,6 +15,7 @@
 
 #include "model/pipe-config/GOPipeVoicing.h"
 
+class GOAudioDeviceConfig;
 class GOPipeConfigNode;
 
 namespace YAML {
@@ -61,6 +62,25 @@ public:
      * the local windows show the new values
      */
     virtual void OnPipesChanged() = 0;
+
+    /**
+     * @return the audio output devices with their audio group to channel
+     *   matrix, as in the Audio Output settings
+     */
+    virtual std::vector<GOAudioDeviceConfig> &GetAudioDeviceConfigs() = 0;
+
+    /**
+     * Applies the audio output matrix to the running organ without stopping
+     * it
+     * @return false if it can only be applied by restarting the organ
+     */
+    virtual bool ApplyAudioOutputs() = 0;
+
+    /**
+     * Writes the GrandOrgue settings (including the audio output matrix) to
+     * the settings file
+     */
+    virtual void SaveConfig() = 0;
   };
 
   /** The state of one connected client */

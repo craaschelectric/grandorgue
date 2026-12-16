@@ -22,11 +22,13 @@ GOSoundOutputTask::GOSoundOutputTask(
   unsigned channels, std::vector<float> scaleFactors, unsigned samplesPerBuffer)
   : GOSoundBufferTaskBase(
     PRIORITY_AUDIOOUTPUT, false, channels, samplesPerBuffer),
-    m_ScaleFactors(scaleFactors),
+    m_ScaleFactors(scaleFactors.size()),
     m_Outputs(),
     m_OutputCount(0),
     m_MeterInfo(channels),
     m_Reverb(0) {
+  for (unsigned n = scaleFactors.size(), i = 0; i < n; i++)
+    m_ScaleFactors[i].store(scaleFactors[i], std::memory_order_relaxed);
   m_Reverb = new GOSoundReverb(channels);
 }
 
@@ -42,6 +44,13 @@ void GOSoundOutputTask::SetOutputs(
   assert(m_ScaleFactors.size() == GetNChannels() * m_OutputCount);
 }
 
+void GOSoundOutputTask::SetScaleFactors(
+  const std::vector<float> &scaleFactors) {
+  assert(scaleFactors.size() == m_ScaleFactors.size());
+  for (unsigned n = scaleFactors.size(), i = 0; i < n; i++)
+    m_ScaleFactors[i].store(scaleFactors[i], std::memory_order_relaxed);
+}
+
 bool GOSoundOutputTask::DoRun(GOSchedulerThread *pThread) {
   bool isStopped = false;
 
@@ -52,7 +61,8 @@ bool GOSoundOutputTask::DoRun(GOSchedulerThread *pThread) {
 
   for (unsigned i = 0; i < nChannels && !isStopped; i++)
     for (unsigned j = 0; j < m_OutputCount && !isStopped; j++) {
-      float factor = m_ScaleFactors[i * m_OutputCount + j];
+      float factor
+        = m_ScaleFactors[i * m_OutputCount + j].load(std::memory_order_relaxed);
 
       if (factor != 0) {
         GOSoundBufferTaskBase *output = m_Outputs[j / 2];

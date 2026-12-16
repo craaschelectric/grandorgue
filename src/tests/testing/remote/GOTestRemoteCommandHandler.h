@@ -37,6 +37,10 @@ private:
   /* save calls the target; bad JSON and unknown commands are errors */
   void TestSaveAndErrors();
 
+  /* outputs lists the audio group to channel matrix, channel_gain changes it
+   * and applies it live, save_config writes the settings */
+  void TestOutputMatrix();
+
 public:
   GOTestRemoteCommandHandler() {}
   virtual ~GOTestRemoteCommandHandler();

@@ -75,6 +75,9 @@ private:
   std::vector<wxString> GetAudioGroups() override;
   bool SaveOrgan() override;
   void OnPipesChanged() override;
+  std::vector<GOAudioDeviceConfig> &GetAudioDeviceConfigs() override;
+  bool ApplyAudioOutputs() override;
+  void SaveConfig() override;
 
   void OnServerEvent(wxSocketEvent &event);
   void OnClientEvent(wxSocketEvent &event);

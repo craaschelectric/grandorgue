@@ -105,6 +105,17 @@ void GORemoteControlServer::OnPipesChanged() {
     f_OnPipesChanged();
 }
 
+std::vector<GOAudioDeviceConfig> &GORemoteControlServer::
+  GetAudioDeviceConfigs() {
+  return r_config.GetAudioDeviceConfig();
+}
+
+bool GORemoteControlServer::ApplyAudioOutputs() {
+  return !p_OrganController || p_OrganController->ApplyAudioOutputConfig();
+}
+
+void GORemoteControlServer::SaveConfig() { r_config.Flush(); }
+
 void GORemoteControlServer::OnServerEvent(wxSocketEvent &event) {
   if (o_server && event.GetSocketEvent() == wxSOCKET_CONNECTION) {
     wxSocketBase *pSocket = o_server->Accept(false);

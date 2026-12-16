@@ -323,6 +323,16 @@ public:
   void AssertSoundRoutingFor(
     unsigned windchestN, unsigned audioGroupId) const override;
 
+  /**
+   * Applies the current audio output matrix of GOConfig (the per channel
+   * gains of every audio group) to the running sound engine, without
+   * stopping it.
+   * @return true if the matrix is applied now or the organ is not started
+   *   (it is then applied on start); false if the device or channel layout
+   *   differs from the running one, which needs the organ to be restarted
+   */
+  bool ApplyAudioOutputConfig();
+
   /** @see GOOrganModel::EnsureSoundRoutingFor(). */
   void EnsureSoundRoutingFor(
     const std::set<std::pair<unsigned, unsigned>> &pairs) override;

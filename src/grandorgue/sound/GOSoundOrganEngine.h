@@ -140,6 +140,15 @@ public:
   static std::vector<AudioOutputConfig> createDefaultOutputConfigs(
     unsigned nAudioGroups = 1);
 
+  /**
+   * @brief Converts one device's dB configuration into the linear,
+   * row-major [channelI * nAudioGroups * 2 + groupChannelI] factors that
+   * GOSoundOutputTask reads. Gains for groups beyond nAudioGroups are ignored;
+   * missing ones stay 0 (silent).
+   */
+  static std::vector<float> createLinearScaleFactors(
+    const AudioOutputConfig &config, unsigned nAudioGroups);
+
 private:
   /*
    * Private nested types
@@ -433,6 +442,19 @@ public:
   /*
    * Configuration getters and setters
    */
+
+  /**
+   * @brief Changes the group-to-channel mix of the built engine live, without
+   * stopping it.
+   *
+   * Only the gains may change: the number of devices and of channels per
+   * device must match what BuildEngine() was given, otherwise nothing is
+   * changed (a different device layout needs the organ to be restarted).
+   * @param audioOutputConfigs the new configs, see createAudioOutputConfigs()
+   * @return true if the gains were applied
+   */
+  bool UpdateAudioOutputs(
+    const std::vector<AudioOutputConfig> &audioOutputConfigs);
 
   unsigned GetNAudioGroups() const { return m_NAudioGroups; }
   void SetNAudioGroups(unsigned nAudioGroups) { m_NAudioGroups = nAudioGroups; }

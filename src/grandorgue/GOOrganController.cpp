@@ -857,6 +857,16 @@ void GOOrganController::EnsureSoundRoutingFor(
   }
 }
 
+bool GOOrganController::ApplyAudioOutputConfig() {
+  bool isApplied = true;
+
+  if (p_SoundSystem)
+    isApplied = m_SoundEngine.UpdateAudioOutputs(
+      GOSoundOrganEngine::createAudioOutputConfigs(
+        m_config, m_config.GetAudioGroups().size()));
+  return isApplied;
+}
+
 void GOOrganController::SendOnStateMidi(bool isOn) {
   p_OnStateButton->SetLifecycleSendingEnabled(true);
   if (isOn) {

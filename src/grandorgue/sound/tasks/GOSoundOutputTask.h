@@ -17,7 +17,11 @@
 
 class GOSoundOutputTask : public GOSoundBufferTaskBase {
 private:
-  std::vector<float> m_ScaleFactors;
+  /**
+   * Linear [channelI * m_OutputCount + groupChannelI] factors. Atomic so that
+   * SetScaleFactors() can change them while the audio threads are running.
+   */
+  std::vector<std::atomic<float>> m_ScaleFactors;
   std::vector<GOSoundBufferTaskBase *> m_Outputs;
   unsigned m_OutputCount;
   std::vector<float> m_MeterInfo;
@@ -33,6 +37,17 @@ public:
   ~GOSoundOutputTask();
 
   void SetOutputs(std::vector<GOSoundBufferTaskBase *> outputs);
+
+  /** @return the number of linear scale factors (channels * group outputs) */
+  unsigned GetNScaleFactors() const { return m_ScaleFactors.size(); }
+
+  /**
+   * Replaces the linear scale factors while the engine may be running. Each
+   * factor is stored atomically, so the next period uses the new mix without
+   * suspending the engine.
+   * @param scaleFactors the new factors, of the same size as the old ones
+   */
+  void SetScaleFactors(const std::vector<float> &scaleFactors);
 
   bool IsEmpty() const override;
 

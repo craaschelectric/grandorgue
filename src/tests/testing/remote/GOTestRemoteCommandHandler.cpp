@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "config/GOAudioDeviceConfig.h"
 #include "config/GOConfigFileReader.h"
 #include "config/GOConfigReader.h"
 #include "config/GOConfigReaderDB.h"
@@ -94,6 +95,11 @@ public:
   GOPipeConfigNode *p_root = nullptr;
   unsigned m_NSaves = 0;
   unsigned m_NChanges = 0;
+  unsigned m_NApplies = 0;
+  unsigned m_NConfigSaves = 0;
+  bool m_IsLiveApplicable = true;
+  std::vector<GOAudioDeviceConfig> m_devices{
+    GOAudioDeviceConfig({wxT("Main"), wxT("Echo")})};
 
   GOPipeConfigNode *GetRootPipeConfigNode() override { return p_root; }
   wxString GetOrganName() override { return wxT("Test organ"); }
@@ -105,7 +111,27 @@ public:
     return true;
   }
   void OnPipesChanged() override { m_NChanges++; }
+  std::vector<GOAudioDeviceConfig> &GetAudioDeviceConfigs() override {
+    return m_devices;
+  }
+  bool ApplyAudioOutputs() override {
+    m_NApplies++;
+    return m_IsLiveApplicable;
+  }
+  void SaveConfig() override { m_NConfigSaves++; }
 };
+
+/** @return the gain of a group in a channel of the first device, in dB */
+float find_gain(
+  TestTarget &target, unsigned channelI, const wxString &group, bool isLeft) {
+  float gainDb = GOSoundConversions::MUTE_GAIN_DB;
+
+  for (const auto &groupOutput :
+       target.m_devices[0].GetChannelOututs()[channelI])
+    if (groupOutput.GetName() == group)
+      gainDb = isLeft ? groupOutput.GetLeft() : groupOutput.GetRight();
+  return gainDb;
+}
 
 bool contains(const std::string &text, const std::string &part) {
   return text.find(part) != std::string::npos;
@@ -123,6 +149,7 @@ void GOTestRemoteCommandHandler::run() {
   GO_RUN_TEST(TestRampDeltaRevert())
   GO_RUN_TEST(TestRoute())
   GO_RUN_TEST(TestSaveAndErrors())
+  GO_RUN_TEST(TestOutputMatrix())
 }
 
 void GOTestRemoteCommandHandler::TestTokenIsRequired() {
@@ -339,4 +366,78 @@ void GOTestRemoteCommandHandler::TestSaveAndErrors() {
         "{\"cmd\":\"select\",\"nodes\":[[\"Swell\"]]}", session),
       "\"ok\":false"),
     "an unknown node should be refused");
+}
+
+void GOTestRemoteCommandHandler::TestOutputMatrix() {
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  target.m_devices[0].SetLogicalName(wxT("HAT"));
+
+  const std::string outputs
+    = handler.HandleLine("{\"cmd\":\"outputs\"}", session);
+
+  this->GOAssert(
+    contains(outputs, "\"name\":\"HAT\"")
+      && contains(outputs, "[{\"group\":\"Main\",\"left\":0,\"right\":null}"),
+    "outputs should list the matrix without an organ, muted as null: "
+      + outputs);
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"channel_gain\",\"device\":0,\"channel\":1,"
+        "\"group\":\"Echo\",\"left\":-6.5,\"right\":null}",
+        session),
+      "\"live\":true")
+      && target.m_NApplies == 1,
+    "channel_gain should apply the matrix live");
+  this->GOAssert(
+    find_gain(target, 1, wxT("Echo"), true) == -6.5f
+      && find_gain(target, 1, wxT("Echo"), false)
+        == GOSoundConversions::MUTE_GAIN_DB,
+    "channel_gain should set left and mute right");
+  handler.HandleLine(
+    "{\"cmd\":\"channel_gain\",\"device\":0,\"channel\":0,"
+    "\"group\":\"Main\",\"left\":-500}",
+    session);
+  this->GOAssert(
+    find_gain(target, 0, wxT("Main"), true) == GOSoundConversions::MUTE_GAIN_DB
+      && find_gain(target, 0, wxT("Main"), false)
+        == GOSoundConversions::MUTE_GAIN_DB,
+    "a gain below the minimum should mute; the other side should stay");
+  target.m_IsLiveApplicable = false;
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"channel_gain\",\"device\":0,\"channel\":0,"
+        "\"group\":\"Main\",\"right\":3}",
+        session),
+      "\"live\":false"),
+    "channel_gain should report when a restart is needed");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"channel_gain\",\"device\":0,\"channel\":2,"
+        "\"group\":\"Main\",\"left\":0}",
+        session),
+      "channel must be")
+      && contains(
+        handler.HandleLine(
+          "{\"cmd\":\"channel_gain\",\"device\":1,\"channel\":0,"
+          "\"group\":\"Main\",\"left\":0}",
+          session),
+        "device must be")
+      && contains(
+        handler.HandleLine(
+          "{\"cmd\":\"channel_gain\",\"device\":0,\"channel\":0,"
+          "\"group\":\"Pedal\",\"left\":0}",
+          session),
+        "group must be"),
+    "a wrong device, channel or group should be refused");
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"save_config\"}", session), "\"ok\":true")
+      && target.m_NConfigSaves == 1,
+    "save_config should write the settings");
 }

@@ -111,6 +111,44 @@ std::vector<GOSoundOrganEngine::AudioOutputConfig> GOSoundOrganEngine::
   return {config};
 }
 
+std::vector<float> GOSoundOrganEngine::createLinearScaleFactors(
+  const AudioOutputConfig &config, unsigned nAudioGroups) {
+  const unsigned nGroupOutputs = nAudioGroups * 2;
+  std::vector<float> scaleFactors(config.channels * nGroupOutputs, 0.0f);
+
+  for (unsigned channelI = 0; channelI < config.channels; channelI++) {
+    const std::vector<float> &gains = config.scaleFactors[channelI];
+    const unsigned nGains = std::min<unsigned>(gains.size(), nGroupOutputs);
+
+    for (unsigned gainI = 0; gainI < nGains; gainI++)
+      scaleFactors[channelI * nGroupOutputs + gainI]
+        = GOSoundConversions::gainToVolumeOrMute(gains[gainI]);
+  }
+  return scaleFactors;
+}
+
+bool GOSoundOrganEngine::UpdateAudioOutputs(
+  const std::vector<AudioOutputConfig> &audioOutputConfigs) {
+  const unsigned nDevices = audioOutputConfigs.size();
+  bool isSameShape = nDevices == m_OutputStates.size();
+  std::vector<std::vector<float>> deviceScaleFactors(nDevices);
+
+  for (unsigned deviceI = 0; deviceI < nDevices && isSameShape; deviceI++) {
+    std::vector<float> &scaleFactors = deviceScaleFactors[deviceI];
+
+    scaleFactors
+      = createLinearScaleFactors(audioOutputConfigs[deviceI], m_NAudioGroups);
+    isSameShape = m_OutputStates[deviceI].mp_task
+      && scaleFactors.size()
+        == m_OutputStates[deviceI].mp_task->GetNScaleFactors();
+  }
+  if (isSameShape)
+    for (unsigned deviceI = 0; deviceI < nDevices; deviceI++)
+      m_OutputStates[deviceI].mp_task->SetScaleFactors(
+        deviceScaleFactors[deviceI]);
+  return isSameShape;
+}
+
 /*
  * Constructors and destructors
  */
@@ -334,21 +372,11 @@ void GOSoundOrganEngine::BuildEngine(
     OutputState &outputState = m_OutputStates[deviceI];
     const AudioOutputConfig &devConfig = audioOutputConfigs[deviceI];
     const unsigned nChannels = devConfig.channels;
-    std::vector<float> scaleFactors;
 
-    scaleFactors.resize(m_NAudioGroups * nChannels * 2);
-    std::fill(scaleFactors.begin(), scaleFactors.end(), 0.0f);
-    for (unsigned channelI = 0; channelI < nChannels; channelI++) {
-      for (unsigned k = 0; k < devConfig.scaleFactors[channelI].size(); k++) {
-        if (k >= m_NAudioGroups * 2)
-          break;
-        scaleFactors[channelI * m_NAudioGroups * 2 + k]
-          = GOSoundConversions::gainToVolumeOrMute(
-            devConfig.scaleFactors[channelI][k]);
-      }
-    }
     outputState.mp_task = std::make_unique<GOSoundOutputTask>(
-      nChannels, scaleFactors, m_NSamplesPerBuffer);
+      nChannels,
+      createLinearScaleFactors(devConfig, m_NAudioGroups),
+      m_NSamplesPerBuffer);
     outputState.mp_task->SetOutputs(groupOutputs);
     nTotalChannels += nChannels;
   }
