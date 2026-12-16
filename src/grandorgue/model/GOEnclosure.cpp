@@ -15,6 +15,7 @@
 #include "sound/dsp-kernels/GOSoundOnePoleFilter.h"
 
 #include "GOOrganModel.h"
+#include "GOSwitch.h"
 
 GOEnclosure::GOEnclosure(GOOrganModel &organModel)
   : GOMidiObjectWithShortcut(
@@ -29,6 +30,10 @@ GOEnclosure::GOEnclosure(GOOrganModel &organModel)
     m_Displayed2(false),
     m_AmpMinimumLevel(0),
     m_MIDIValue(0),
+    m_FollowedEnclosureN(0),
+    m_FollowSwitchN(0),
+    mp_FollowedEnclosure(nullptr),
+    mp_FollowSwitch(nullptr),
     m_DefaultLowShelfFrequency(0.0f),
     m_DefaultLowShelfAttenuationDb(0.0f),
     m_DefaultHighShelfFrequency(0.0f),
@@ -167,6 +172,8 @@ void GOEnclosure::PreparePlayback() {
 
 static const wxString WX_AMP_MINIMUM_LEVEL = wxT("AmpMinimumLevel");
 static const wxString WX_VALUE = wxT("Value");
+static const wxString WX_FOLLOW_ENCLOSURE = wxT("FollowEnclosure");
+static const wxString WX_FOLLOW_SWITCH = wxT("FollowSwitch");
 static const wxString WX_LOW_SHELF_FREQUENCY = wxT("LowShelfFrequency");
 static const wxString WX_LOW_SHELF_ATTENUATION_DB
   = wxT("LowShelfAttenuationDb");
@@ -259,6 +266,8 @@ void GOEnclosure::Init(
   uint8_t defaultValue) {
   m_IsOdfDefined = false;
   GOMidiReceivingSendingObject::Init(cfg, group, name);
+  m_FollowedEnclosureN = 0;
+  m_FollowSwitchN = 0;
   m_DefaultAmpMinimumLevel = 0;
   m_DefaultLowShelfFrequency = 0.0f;
   m_DefaultLowShelfAttenuationDb = 0.0f;
@@ -277,6 +286,12 @@ void GOEnclosure::Load(GOConfigReader &cfg, const wxString &group) {
     = cfg.ReadBoolean(ODFSetting, m_group, wxT("Displayed"), false, false);
   m_DefaultAmpMinimumLevel
     = cfg.ReadInteger(ODFSetting, m_group, WX_AMP_MINIMUM_LEVEL, 0, 100);
+  // The numbers are only range checked against the real counts later, by
+  // ResolveFollowedEnclosure(), because the switches are not loaded yet.
+  m_FollowedEnclosureN = cfg.ReadInteger(
+    ODFSetting, m_group, WX_FOLLOW_ENCLOSURE, 0, 999, false, 0);
+  m_FollowSwitchN
+    = cfg.ReadInteger(ODFSetting, m_group, WX_FOLLOW_SWITCH, 0, 999, false, 0);
   m_DefaultLowShelfAttenuationDb = cfg.ReadFloat(
     ODFSetting,
     m_group,
@@ -311,13 +326,93 @@ void GOEnclosure::Save(GOConfigWriter &cfg) {
     m_group, WX_HIGH_SHELF_ATTENUATION_DB, m_HighShelfAttenuationDb);
 }
 
+int GOEnclosure::GetEnclosureValue() const {
+  return IsFollowing() ? mp_FollowedEnclosure->m_MIDIValue : m_MIDIValue;
+}
+
+bool GOEnclosure::IsFollowing() const {
+  return mp_FollowedEnclosure != nullptr
+    && (mp_FollowSwitch == nullptr || mp_FollowSwitch->IsEngaged());
+}
+
+void GOEnclosure::SetFollowedEnclosure(
+  GOEnclosure *pFollowed, GOSwitch *pSwitch) {
+  mp_FollowedEnclosure = pFollowed;
+  mp_FollowSwitch = pSwitch;
+  pFollowed->m_FollowingEnclosures.push_back(this);
+  if (pSwitch != nullptr)
+    pSwitch->AddFollowingEnclosure(this);
+}
+
+void GOEnclosure::ResolveFollowedEnclosure() {
+  if (m_FollowedEnclosureN == 0) {
+    if (m_FollowSwitchN != 0)
+      throw wxString::Format(
+        _("Section '%s': %s can only be used together with %s"),
+        m_group,
+        WX_FOLLOW_SWITCH,
+        WX_FOLLOW_ENCLOSURE);
+    return;
+  }
+  if (m_FollowedEnclosureN > r_OrganModel.GetODFEnclosureCount())
+    throw wxString::Format(
+      _("Section '%s' entry '%s': enclosure %u does not exist"),
+      m_group,
+      WX_FOLLOW_ENCLOSURE,
+      m_FollowedEnclosureN);
+
+  GOEnclosure *pFollowed
+    = r_OrganModel.GetEnclosureElement(m_FollowedEnclosureN - 1);
+
+  if (pFollowed == this)
+    throw wxString::Format(
+      _("Section '%s' entry '%s': an enclosure can't follow itself"),
+      m_group,
+      WX_FOLLOW_ENCLOSURE);
+  // Chains are refused because the order they would be resolved in would
+  // decide the result.
+  if (pFollowed->m_FollowedEnclosureN != 0)
+    throw wxString::Format(
+      _("Section '%s' entry '%s': enclosure %u follows another enclosure "
+        "itself"),
+      m_group,
+      WX_FOLLOW_ENCLOSURE,
+      m_FollowedEnclosureN);
+
+  GOSwitch *pSwitch = nullptr;
+
+  if (m_FollowSwitchN != 0) {
+    if (m_FollowSwitchN > r_OrganModel.GetSwitchCount())
+      throw wxString::Format(
+        _("Section '%s' entry '%s': switch %u does not exist"),
+        m_group,
+        WX_FOLLOW_SWITCH,
+        m_FollowSwitchN);
+    pSwitch = r_OrganModel.GetSwitch(m_FollowSwitchN - 1);
+  }
+  SetFollowedEnclosure(pFollowed, pSwitch);
+}
+
+void GOEnclosure::OnEffectivePositionChanged() {
+  SendCurrentMidiValue();
+  r_OrganModel.SendControlChanged(this);
+}
+
 void GOEnclosure::SetEnclosureValue(uint8_t n) {
-  if (n != m_MIDIValue) {
+  const bool isChanged = n != m_MIDIValue;
+
+  if (isChanged) {
     m_MIDIValue = n;
-    SendCurrentMidiValue();
+    // while following, the position in effect is the followed one's
+    if (!IsFollowing())
+      SendCurrentMidiValue();
   }
   r_OrganModel.UpdateVolume();
   r_OrganModel.SendControlChanged(this);
+  if (isChanged)
+    for (GOEnclosure *pFollower : m_FollowingEnclosures)
+      if (pFollower->IsFollowing())
+        pFollower->OnEffectivePositionChanged();
 }
 
 void GOEnclosure::Scroll(bool scroll_up) {
@@ -353,7 +448,7 @@ bool GOEnclosure::IsDisplayed(bool new_format) {
 }
 
 wxString GOEnclosure::GetElementStatus() {
-  return wxString::Format(_("%.3f %%"), (m_MIDIValue * 100.0 / 127));
+  return wxString::Format(_("%.3f %%"), (GetEnclosureValue() * 100.0 / 127));
 }
 
 std::vector<wxString> GOEnclosure::GetElementActions() {

@@ -137,6 +137,11 @@ void GOOrganModel::Load(GOConfigReader &cfg) {
     m_switches.push_back(std::move(oSwitch));
   }
 
+  // Enclosures may follow each other under the control of a switch, so they
+  // can be linked only now that both exist
+  for (unsigned i = 0; i < m_enclosures.size(); i++)
+    m_enclosures[i]->ResolveFollowedEnclosure();
+
   unsigned NumberOfTremulants
     = cfg.ReadInteger(ODFSetting, WX_ORGAN, wxT("NumberOfTremulants"), 0, 999);
   for (unsigned i = 0; i < NumberOfTremulants; i++) {

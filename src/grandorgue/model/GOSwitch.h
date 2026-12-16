@@ -8,7 +8,11 @@
 #ifndef GOSWITCH_H
 #define GOSWITCH_H
 
+#include <vector>
+
 #include "GODrawstop.h"
+
+class GOEnclosure;
 
 class GOSwitch : public GODrawstop {
   // the number of manual for mainual switches
@@ -18,8 +22,12 @@ class GOSwitch : public GODrawstop {
   int m_AssociatedManualN = -2;
   unsigned m_IndexInManual = 0;
 
+  // The enclosures that mirror another enclosure only while this switch is
+  // engaged (ODF key FollowSwitch of the Enclosure section)
+  std::vector<GOEnclosure *> m_FollowingEnclosures;
+
 protected:
-  void OnDrawstopStateChanged(bool) override {}
+  void OnDrawstopStateChanged(bool) override;
 
 public:
   GOSwitch(GOOrganModel &organModel);
@@ -27,6 +35,10 @@ public:
   // Return -1 for all kinds of global switches
   int GetAssociatedManualN() const { return std::max(m_AssociatedManualN, -1); }
   unsigned GetIndexInManual() const { return m_IndexInManual; }
+
+  void AddFollowingEnclosure(GOEnclosure *pEnclosure) {
+    m_FollowingEnclosures.push_back(pEnclosure);
+  }
 
   // Set m_AssociatedManualN.
   // Check that the switch is referenced not more than once

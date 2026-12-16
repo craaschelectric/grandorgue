@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include <wx/string.h>
 
@@ -20,6 +21,7 @@
 class GOConfigReader;
 class GOConfigWriter;
 class GOOrganModel;
+class GOSwitch;
 
 class GOEnclosure : public GOControl, public GOMidiObjectWithShortcut {
 public:
@@ -33,7 +35,26 @@ private:
   bool m_Displayed2;
 
   uint8_t m_AmpMinimumLevel;
+
+  // The position set by this enclosure's own MIDI input, GUI or shortcut keys.
+  // Use GetEnclosureValue() for the position that is actually in effect: it
+  // differs from this while the enclosure follows another one.
   uint8_t m_MIDIValue;
+
+  // Following another enclosure, as in "All Swells to Swell". Load() reads the
+  // ODF keys FollowEnclosure and FollowSwitch into the two numbers; once all
+  // enclosures and switches exist, ResolveFollowedEnclosure() turns them into
+  // the two pointers. A follower keeps its own m_MIDIValue untouched: it is in
+  // effect again as soon as the following ends.
+
+  // ODF number (1-based) of the followed enclosure; 0 = does not follow
+  unsigned m_FollowedEnclosureN;
+  // ODF number (1-based) of the switch that enables following; 0 = none
+  unsigned m_FollowSwitchN;
+  GOEnclosure *mp_FollowedEnclosure;
+  GOSwitch *mp_FollowSwitch;
+  // The enclosures that follow this one
+  std::vector<GOEnclosure *> m_FollowingEnclosures;
 
   // The ODF-authored (or, for internal enclosures, always-0) shelf
   // parameters. Serve two purposes, same as m_DefaultAmpMinimumLevel: (1)
@@ -67,9 +88,11 @@ private:
    * effective gain getters - they differ only in their two endpoint
    * values. */
   float InterpolateByMidiValue(float atClosed, float atOpen) const {
-    return m_MIDIValue == MAX_MIDI_VALUE
+    const int value = GetEnclosureValue();
+
+    return value == MAX_MIDI_VALUE
       ? atOpen
-      : atClosed + (atOpen - atClosed) * m_MIDIValue / 127.0f;
+      : atClosed + (atOpen - atClosed) * value / 127.0f;
   }
 
   void OnMidiReceived(
@@ -84,7 +107,7 @@ private:
   void LoadFromCmb(GOConfigReader &cfg, uint8_t defaultValue);
   void Save(GOConfigWriter &cfg) override;
 
-  void SendCurrentMidiValue() override { SendMidiValue(m_MIDIValue); }
+  void SendCurrentMidiValue() override { SendMidiValue(GetEnclosureValue()); }
   void SendEmptyMidiValue() override { SendMidiValue(0); }
 
   void SetIntEnclosureValue(int n) { SetEnclosureValue(std::clamp(n, 0, 127)); }
@@ -178,7 +201,45 @@ public:
    */
   void SetAmpMinimumLevel(uint8_t v);
   void SetEnclosureValue(uint8_t n);
-  int GetEnclosureValue() const { return m_MIDIValue; }
+
+  /** @return the position that is in effect: the position of the followed
+   * enclosure while this one is following, otherwise its own position. Used by
+   * the sound engine and the GUI. */
+  int GetEnclosureValue() const;
+
+  /** @return the position set by this enclosure's own input, whether or not it
+   * is following. This is what is saved in the .cmb file. */
+  int GetOwnEnclosureValue() const { return m_MIDIValue; }
+
+  /**
+   * Makes this enclosure mirror the position of another one. Called by
+   * ResolveFollowedEnclosure() when an ODF is loaded; public so that tests can
+   * build the link without an ODF.
+   * @param pFollowed the enclosure to mirror; must not be null, must not be
+   *   this, and must not follow anything itself
+   * @param pSwitch the switch that turns following on while it is engaged, or
+   *   nullptr to follow always
+   */
+  void SetFollowedEnclosure(GOEnclosure *pFollowed, GOSwitch *pSwitch);
+
+  /**
+   * Turns the ODF keys FollowEnclosure and FollowSwitch read by Load() into
+   * links. Must be called after all enclosures and switches have been loaded.
+   * @throws wxString if the numbers are out of range, an enclosure follows
+   *   itself, or the followed enclosure is itself a follower
+   */
+  void ResolveFollowedEnclosure();
+
+  /** @return whether this enclosure currently mirrors another one */
+  bool IsFollowing() const;
+
+  /**
+   * Called by the followed enclosure or the follow switch when the position in
+   * effect may have changed: sends it to the MIDI output and refreshes the
+   * controls that show it. Does not update the windchest volumes: the caller
+   * has done that.
+   */
+  void OnEffectivePositionChanged();
   float GetAttenuation() {
     return InterpolateByMidiValue(m_AmpMinimumLevel / 100.0f, 1.0f);
   }

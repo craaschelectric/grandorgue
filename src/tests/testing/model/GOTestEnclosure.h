@@ -53,6 +53,22 @@ private:
    * value, and not for absent (nullopt) arguments. */
   void TestEditsMarkOrganModelModifiedOnlyOnChange();
 
+  /** While the follow switch is off an enclosure keeps its own position. While
+   * it is engaged the enclosure takes the followed enclosure's position, its
+   * attenuation and shelf gains with it, and gives it back to its own when
+   * the switch is released. The own position is never overwritten. */
+  void TestFollowerMirrorsFollowedOnlyWhileSwitchEngaged();
+
+  /** Without a switch an enclosure follows always. */
+  void TestFollowerWithoutSwitchAlwaysFollows();
+
+  /** Moving a follower while it follows changes only its own position, not
+   * the position in effect, and the followed enclosure is not moved. */
+  void TestMovingFollowerWhileFollowingIsIgnored();
+
+  /** Several enclosures can follow one and they all see its movements. */
+  void TestSeveralFollowersOfOneEnclosure();
+
 public:
   std::string GetName() override { return TEST_NAME; }
   void run() override;

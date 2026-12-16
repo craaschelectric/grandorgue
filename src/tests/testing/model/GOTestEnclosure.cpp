@@ -12,6 +12,7 @@
 #include "config/GOConfig.h"
 #include "model/GOEnclosure.h"
 #include "model/GOOrganModel.h"
+#include "model/GOSwitch.h"
 
 #include "GOTestScope.h"
 
@@ -230,6 +231,114 @@ void GOTestEnclosure::TestEditsMarkOrganModelModifiedOnlyOnChange() {
     "new high shelf values must mark the model modified");
 }
 
+void GOTestEnclosure::TestFollowerMirrorsFollowedOnlyWhileSwitchEngaged() {
+  GOEnclosureTestModel model;
+  GOEnclosure swell(model.organModel);
+  GOEnclosure choir(model.organModel);
+  GOSwitch allSwellsToSwell(model.organModel);
+
+  choir.SetFollowedEnclosure(&swell, &allSwellsToSwell);
+  choir.SetAmpMinimumLevel(40);
+  choir.SetLowShelfAttenuationDb(12.0f);
+  choir.SetLowShelfFrequency(1220.0f);
+  choir.SetEnclosureValue(20);
+  swell.SetEnclosureValue(100);
+
+  GOAssert(!choir.IsFollowing(), "must not follow while the switch is off");
+  GOAssert(
+    choir.GetEnclosureValue() == 20,
+    "the position in effect must be its own while the switch is off");
+
+  allSwellsToSwell.SetButtonState(true);
+  GOAssert(choir.IsFollowing(), "must follow while the switch is engaged");
+  GOAssert(
+    choir.GetEnclosureValue() == 100,
+    "the position in effect must be the followed one's");
+  GOAssert(
+    choir.GetOwnEnclosureValue() == 20,
+    "the own position must not be overwritten");
+
+  // the attenuation and the shelf gain are computed from the position in
+  // effect but with the follower's own configuration
+  swell.SetEnclosureValue(0);
+  GOAssert(
+    choir.GetAttenuation() == 0.4f,
+    "attenuation must use the followed position and the own minimum level");
+  GOAssert(
+    choir.GetCurrentLowShelfGainDb() == -12.0f,
+    "shelf gain must use the followed position and the own attenuation");
+
+  swell.SetEnclosureValue(64);
+  GOAssert(
+    choir.GetEnclosureValue() == 64,
+    "the follower must track every move of the followed enclosure");
+
+  allSwellsToSwell.SetButtonState(false);
+  GOAssert(!choir.IsFollowing(), "must stop following when released");
+  GOAssert(
+    choir.GetEnclosureValue() == 20,
+    "the own position must be back in effect after the switch is released");
+}
+
+void GOTestEnclosure::TestFollowerWithoutSwitchAlwaysFollows() {
+  GOEnclosureTestModel model;
+  GOEnclosure swell(model.organModel);
+  GOEnclosure choir(model.organModel);
+
+  choir.SetFollowedEnclosure(&swell, nullptr);
+  swell.SetEnclosureValue(77);
+  GOAssert(choir.IsFollowing(), "must follow always without a switch");
+  GOAssert(
+    choir.GetEnclosureValue() == 77,
+    "the position in effect must be the followed one's");
+}
+
+void GOTestEnclosure::TestMovingFollowerWhileFollowingIsIgnored() {
+  GOEnclosureTestModel model;
+  GOEnclosure swell(model.organModel);
+  GOEnclosure choir(model.organModel);
+  GOSwitch allSwellsToSwell(model.organModel);
+
+  choir.SetFollowedEnclosure(&swell, &allSwellsToSwell);
+  swell.SetEnclosureValue(90);
+  allSwellsToSwell.SetButtonState(true);
+  choir.SetEnclosureValue(10);
+
+  GOAssert(
+    choir.GetEnclosureValue() == 90,
+    "moving a follower must not change the position in effect");
+  GOAssert(
+    swell.GetEnclosureValue() == 90,
+    "moving a follower must not move the followed enclosure");
+
+  allSwellsToSwell.SetButtonState(false);
+  GOAssert(
+    choir.GetEnclosureValue() == 10,
+    "the position set while following must apply after it ends");
+}
+
+void GOTestEnclosure::TestSeveralFollowersOfOneEnclosure() {
+  GOEnclosureTestModel model;
+  GOEnclosure swell(model.organModel);
+  GOEnclosure great(model.organModel);
+  GOEnclosure choir(model.organModel);
+  GOSwitch allSwellsToSwell(model.organModel);
+
+  great.SetFollowedEnclosure(&swell, &allSwellsToSwell);
+  choir.SetFollowedEnclosure(&swell, &allSwellsToSwell);
+  great.SetEnclosureValue(5);
+  choir.SetEnclosureValue(6);
+  allSwellsToSwell.SetButtonState(true);
+  swell.SetEnclosureValue(120);
+
+  GOAssert(great.GetEnclosureValue() == 120, "the first follower must follow");
+  GOAssert(choir.GetEnclosureValue() == 120, "the second follower must follow");
+
+  allSwellsToSwell.SetButtonState(false);
+  GOAssert(great.GetEnclosureValue() == 5, "the first must return to its own");
+  GOAssert(choir.GetEnclosureValue() == 6, "the second must return to its own");
+}
+
 void GOTestEnclosure::run() {
   GO_RUN_TEST(TestFreshEnclosureHasZeroShelfConfig())
   GO_RUN_TEST(TestShelfAccessorsRoundTrip())
@@ -237,4 +346,8 @@ void GOTestEnclosure::run() {
   GO_RUN_TEST(TestCurrentShelfGainDbTracksPosition())
   GO_RUN_TEST(TestShelfGainDbIsExactAtEndpoints())
   GO_RUN_TEST(TestEditsMarkOrganModelModifiedOnlyOnChange())
+  GO_RUN_TEST(TestFollowerMirrorsFollowedOnlyWhileSwitchEngaged())
+  GO_RUN_TEST(TestFollowerWithoutSwitchAlwaysFollows())
+  GO_RUN_TEST(TestMovingFollowerWhileFollowingIsIgnored())
+  GO_RUN_TEST(TestSeveralFollowersOfOneEnclosure())
 }

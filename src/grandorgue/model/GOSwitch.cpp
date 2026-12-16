@@ -9,8 +9,20 @@
 
 #include <wx/intl.h>
 
+#include "GOEnclosure.h"
+#include "GOOrganModel.h"
+
 GOSwitch::GOSwitch(GOOrganModel &organModel)
   : GODrawstop(organModel, OBJECT_TYPE_SWITCH) {}
+
+void GOSwitch::OnDrawstopStateChanged(bool) {
+  if (!m_FollowingEnclosures.empty()) {
+    // the volumes of the windchests depend on the positions in effect
+    r_OrganModel.UpdateVolume();
+    for (GOEnclosure *pEnclosure : m_FollowingEnclosures)
+      pEnclosure->OnEffectivePositionChanged();
+  }
+}
 
 void GOSwitch::AssociateWithManual(int manualN, unsigned indexInManual) {
   m_AssociatedManualN = m_AssociatedManualN < -1 ? manualN : -1;
