@@ -1,0 +1,199 @@
+/*
+ * Copyright 2026 GrandOrgue contributors (see AUTHORS)
+ * License GPL-2.0 or later
+ * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
+ */
+
+#include "GORemoteControlServer.h"
+
+#include <wx/intl.h>
+#include <wx/log.h>
+#include <wx/socket.h>
+
+#include "config/GOConfig.h"
+
+#include "GOOrganController.h"
+
+namespace {
+
+const int ID_REMOTE_SERVER = 1;
+const int ID_REMOTE_CLIENT = 2;
+
+} // namespace
+
+GORemoteControlServer::GORemoteControlServer(
+  GOConfig &config, std::function<void()> fOnPipesChanged)
+  : r_config(config),
+    p_OrganController(nullptr),
+    f_OnPipesChanged(fOnPipesChanged),
+    m_handler(*this, config.RemoteControlToken()) {
+  Bind(
+    wxEVT_SOCKET,
+    &GORemoteControlServer::OnServerEvent,
+    this,
+    ID_REMOTE_SERVER);
+  Bind(
+    wxEVT_SOCKET,
+    &GORemoteControlServer::OnClientEvent,
+    this,
+    ID_REMOTE_CLIENT);
+}
+
+GORemoteControlServer::~GORemoteControlServer() {
+  while (!mo_clients.empty())
+    CloseClient(mo_clients.begin()->first);
+  if (o_server)
+    o_server.release()->Destroy();
+}
+
+bool GORemoteControlServer::EnsureStarted() {
+  const unsigned port = r_config.RemoteControlPort();
+
+  if (!o_server && port > 0) {
+    wxIPV4address address;
+    const wxString hostName = r_config.RemoteControlAddress();
+
+    address.Hostname(hostName.IsEmpty() ? wxString(wxT("0.0.0.0")) : hostName);
+    address.Service(port);
+
+    auto oServer
+      = std::make_unique<wxSocketServer>(address, wxSOCKET_REUSEADDR);
+
+    if (oServer->IsOk()) {
+      oServer->SetEventHandler(*this, ID_REMOTE_SERVER);
+      oServer->SetNotify(wxSOCKET_CONNECTION_FLAG);
+      oServer->Notify(true);
+      o_server = std::move(oServer);
+      wxLogMessage(
+        _("Remote control is listening on %s port %u"),
+        address.IPAddress(),
+        port);
+    } else {
+      wxLogWarning(_("Remote control could not listen on port %u"), port);
+      oServer.release()->Destroy();
+    }
+  }
+  return (bool)o_server;
+}
+
+void GORemoteControlServer::SetOrganController(
+  GOOrganController *pOrganController) {
+  for (auto &entry : mo_clients)
+    GORemoteCommandHandler::ForgetOrgan(entry.second->session);
+  p_OrganController = pOrganController;
+}
+
+GOPipeConfigNode *GORemoteControlServer::GetRootPipeConfigNode() {
+  return p_OrganController ? &p_OrganController->GetRootPipeConfigNode()
+                           : nullptr;
+}
+
+wxString GORemoteControlServer::GetOrganName() {
+  return p_OrganController ? p_OrganController->GetOrganName() : wxString();
+}
+
+std::vector<wxString> GORemoteControlServer::GetAudioGroups() {
+  return r_config.GetAudioGroups();
+}
+
+bool GORemoteControlServer::SaveOrgan() {
+  return p_OrganController && p_OrganController->Save();
+}
+
+void GORemoteControlServer::OnPipesChanged() {
+  if (f_OnPipesChanged)
+    f_OnPipesChanged();
+}
+
+void GORemoteControlServer::OnServerEvent(wxSocketEvent &event) {
+  if (o_server && event.GetSocketEvent() == wxSOCKET_CONNECTION) {
+    wxSocketBase *pSocket = o_server->Accept(false);
+
+    if (pSocket) {
+      auto oClient = std::make_unique<Client>();
+
+      oClient->pSocket = pSocket;
+      oClient->session = m_handler.CreateSession();
+      pSocket->SetFlags(wxSOCKET_NOWAIT);
+      pSocket->SetEventHandler(*this, ID_REMOTE_CLIENT);
+      pSocket->SetNotify(wxSOCKET_INPUT_FLAG | wxSOCKET_LOST_FLAG);
+      pSocket->Notify(true);
+      mo_clients[pSocket] = std::move(oClient);
+    }
+  }
+}
+
+void GORemoteControlServer::OnClientEvent(wxSocketEvent &event) {
+  wxSocketBase *pSocket = event.GetSocket();
+  const auto foundIt = mo_clients.find(pSocket);
+
+  if (foundIt != mo_clients.end()) {
+    const wxSocketNotify notify = event.GetSocketEvent();
+    const bool isToKeep
+      = (notify == wxSOCKET_INPUT && ReadClient(*foundIt->second))
+      || (notify == wxSOCKET_OUTPUT && FlushClient(*foundIt->second));
+
+    if (!isToKeep)
+      CloseClient(pSocket);
+  }
+}
+
+bool GORemoteControlServer::ReadClient(Client &client) {
+  wxSocketBase &socket = *client.pSocket;
+  char buffer[4096];
+  bool isOk = true;
+  bool hasMore = true;
+
+  while (isOk && hasMore) {
+    socket.Read(buffer, sizeof(buffer));
+
+    const unsigned nRead = socket.LastReadCount();
+
+    hasMore = nRead == sizeof(buffer);
+    client.inBuffer.append(buffer, nRead);
+
+    size_t lineEnd = client.inBuffer.find('\n');
+
+    while (isOk && lineEnd != std::string::npos) {
+      std::string line = client.inBuffer.substr(0, lineEnd);
+
+      client.inBuffer.erase(0, lineEnd + 1);
+      if (!line.empty() && line.back() == '\r')
+        line.pop_back();
+      if (!line.empty()) {
+        client.outBuffer += m_handler.HandleLine(line, client.session) + "\n";
+        isOk = FlushClient(client);
+      }
+      lineEnd = client.inBuffer.find('\n');
+    }
+    isOk = isOk && client.inBuffer.size() <= MAX_LINE_LENGTH;
+  }
+  return isOk;
+}
+
+bool GORemoteControlServer::FlushClient(Client &client) {
+  wxSocketBase &socket = *client.pSocket;
+  bool isOk = true;
+  bool canWriteMore = true;
+
+  while (isOk && canWriteMore && !client.outBuffer.empty()) {
+    socket.Write(client.outBuffer.data(), client.outBuffer.size());
+
+    const unsigned nWritten = socket.LastWriteCount();
+
+    client.outBuffer.erase(0, nWritten);
+    canWriteMore = nWritten > 0;
+    isOk = !socket.Error() || socket.LastError() == wxSOCKET_WOULDBLOCK;
+  }
+  // Ask for wxSOCKET_OUTPUT only while something waits to be sent
+  socket.SetNotify(
+    wxSOCKET_INPUT_FLAG | wxSOCKET_LOST_FLAG
+    | (client.outBuffer.empty() ? 0 : wxSOCKET_OUTPUT_FLAG));
+  return isOk && client.outBuffer.size() <= MAX_PENDING_OUTPUT;
+}
+
+void GORemoteControlServer::CloseClient(wxSocketBase *pSocket) {
+  mo_clients.erase(pSocket);
+  pSocket->Notify(false);
+  pSocket->Destroy();
+}

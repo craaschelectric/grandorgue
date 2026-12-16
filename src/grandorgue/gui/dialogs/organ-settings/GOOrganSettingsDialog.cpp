@@ -193,6 +193,12 @@ void GOOrganSettingsDialog::OnVoicingPipesChanged(
       entry.second->RefreshMidiNotes(midiNotes);
 }
 
+void GOOrganSettingsDialog::OnPipesChangedElsewhere() {
+  if (!m_PipesTab->IsRevertEnabled())
+    m_PipesTab->DiscardChanges();
+  RefreshVoicingWindows();
+}
+
 void GOOrganSettingsDialog::RefreshVoicingWindows() {
   for (const auto &entry : mp_VoicingWindows)
     entry.second->RefreshAll();

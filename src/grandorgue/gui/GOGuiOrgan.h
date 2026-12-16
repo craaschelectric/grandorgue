@@ -260,6 +260,12 @@ public:
   void ShowPanel(unsigned id);
 
   void ShowOrganSettingsDialog();
+
+  /**
+   * Updates the open Organ settings dialog and its voicing windows after the
+   * remote control has changed pipe settings
+   */
+  void OnRemotePipesChanged();
   void ShowMidiList();
   void ShowStops();
 

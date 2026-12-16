@@ -232,6 +232,14 @@ void GOGuiOrgan::ShowPanel(unsigned id) {
   }
 }
 
+void GOGuiOrgan::OnRemotePipesChanged() {
+  GOOrganSettingsDialog *pDialog = dynamic_cast<GOOrganSettingsDialog *>(
+    FindWindowView(GOGuiOrgan::ORGAN_DIALOG, nullptr));
+
+  if (pDialog)
+    pDialog->OnPipesChangedElsewhere();
+}
+
 void GOGuiOrgan::ShowOrganSettingsDialog() {
   if (!showWindow(GOGuiOrgan::ORGAN_DIALOG, NULL) && mp_controller) {
     registerWindow(

@@ -1,0 +1,342 @@
+/*
+ * Copyright 2026 GrandOrgue contributors (see AUTHORS)
+ * License GPL-2.0 or later
+ * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
+ */
+
+#include "GOTestRemoteCommandHandler.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "config/GOConfigFileReader.h"
+#include "config/GOConfigReader.h"
+#include "config/GOConfigReaderDB.h"
+#include "model/pipe-config/GOPipeConfigNode.h"
+#include "model/pipe-config/GOPipeConfigTreeNode.h"
+#include "model/pipe-config/GOPipeUpdateCallback.h"
+#include "remote/GORemoteCommandHandler.h"
+
+#include "GOOrganController.h"
+#include "GOTestScope.h"
+
+namespace {
+
+class SilentCallback : public GOPipeUpdateCallback {
+public:
+  void UpdateAmplitude() override {}
+  void UpdateTuning() override {}
+  void UpdateAudioGroup() override {}
+  void UpdateReleaseTail() override {}
+  void UpdateToneBalance() override {}
+};
+
+/* root -> Great -> Principal (notes 36, 37), Octave (notes 36, 37) */
+class RemoteTestTree {
+public:
+  SilentCallback m_callback;
+  std::unique_ptr<GOPipeConfigTreeNode> o_root;
+  std::unique_ptr<GOPipeConfigTreeNode> o_windchest;
+  std::unique_ptr<GOPipeConfigTreeNode> o_rank1;
+  std::unique_ptr<GOPipeConfigTreeNode> o_rank2;
+  std::vector<std::unique_ptr<GOPipeConfigNode>> mo_pipes;
+  // mp_pipes[rank * 2 + noteI]
+  std::vector<GOPipeConfigNode *> mp_pipes;
+
+  RemoteTestTree(GOOrganController &controller) {
+    GOConfigFileReader emptyFile;
+    GOConfigReaderDB ini(controller.GetConfig().ODFCheck());
+
+    ini.ReadData(emptyFile, CMBSetting, false);
+
+    GOConfigReader cfg(
+      ini,
+      controller.GetConfig().ODFCheck(),
+      controller.GetConfig().ODFHw1Check());
+
+    o_root = std::make_unique<GOPipeConfigTreeNode>(
+      nullptr, &controller, &m_callback);
+    o_windchest = std::make_unique<GOPipeConfigTreeNode>(
+      o_root.get(), &controller, &m_callback);
+    o_rank1 = std::make_unique<GOPipeConfigTreeNode>(
+      o_windchest.get(), &controller, &m_callback);
+    o_rank2 = std::make_unique<GOPipeConfigTreeNode>(
+      o_windchest.get(), &controller, &m_callback);
+    o_root->Init(cfg, wxT("Root"), wxEmptyString);
+    o_windchest->Init(cfg, wxT("Windchest"), wxEmptyString);
+    o_rank1->Init(cfg, wxT("Rank1"), wxEmptyString);
+    o_rank2->Init(cfg, wxT("Rank2"), wxEmptyString);
+    o_root->SetName(wxT("Organ"));
+    o_windchest->SetName(wxT("Great"));
+    o_rank1->SetName(wxT("Principal 8'"));
+    o_rank2->SetName(wxT("Tierce 1 3/5"));
+    for (unsigned rankI = 0; rankI < 2; rankI++) {
+      GOPipeConfigNode *pRank = rankI ? o_rank2.get() : o_rank1.get();
+
+      for (unsigned noteI = 0; noteI < 2; noteI++) {
+        auto oPipe = std::make_unique<GOPipeConfigNode>(
+          pRank, controller, &m_callback, nullptr, 36 + noteI);
+
+        oPipe->Init(
+          cfg,
+          wxString::Format(wxT("Pipe%u"), rankI * 2 + noteI),
+          wxEmptyString);
+        mp_pipes.push_back(oPipe.get());
+        mo_pipes.push_back(std::move(oPipe));
+      }
+    }
+  }
+};
+
+class TestTarget : public GORemoteCommandHandler::Target {
+public:
+  GOPipeConfigNode *p_root = nullptr;
+  unsigned m_NSaves = 0;
+  unsigned m_NChanges = 0;
+
+  GOPipeConfigNode *GetRootPipeConfigNode() override { return p_root; }
+  wxString GetOrganName() override { return wxT("Test organ"); }
+  std::vector<wxString> GetAudioGroups() override {
+    return {wxT("Main"), wxT("Echo")};
+  }
+  bool SaveOrgan() override {
+    m_NSaves++;
+    return true;
+  }
+  void OnPipesChanged() override { m_NChanges++; }
+};
+
+bool contains(const std::string &text, const std::string &part) {
+  return text.find(part) != std::string::npos;
+}
+
+} // namespace
+
+GOTestRemoteCommandHandler::~GOTestRemoteCommandHandler() {}
+
+void GOTestRemoteCommandHandler::run() {
+  GO_RUN_TEST(TestTokenIsRequired())
+  GO_RUN_TEST(TestNoOrgan())
+  GO_RUN_TEST(TestTree())
+  GO_RUN_TEST(TestSelectGetSet())
+  GO_RUN_TEST(TestRampDeltaRevert())
+  GO_RUN_TEST(TestRoute())
+  GO_RUN_TEST(TestSaveAndErrors())
+}
+
+void GOTestRemoteCommandHandler::TestTokenIsRequired() {
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxT("secret"));
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  this->GOAssert(!session.isAuthorized, "A token should be needed");
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"id\":1,\"cmd\":\"status\"}", session),
+      "\"ok\":false"),
+    "status should be refused before auth");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"id\":2,\"cmd\":\"auth\",\"token\":\"wrong\"}", session),
+      "\"ok\":false"),
+    "A wrong token should be refused");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"id\":3,\"cmd\":\"auth\",\"token\":\"secret\"}", session),
+      "{\"id\":3,\"ok\":true"),
+    "The right token should be accepted");
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"id\":4,\"cmd\":\"status\"}", session),
+      "\"ok\":true"),
+    "status should work after auth");
+}
+
+void GOTestRemoteCommandHandler::TestNoOrgan() {
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  this->GOAssert(session.isAuthorized, "No token should be needed");
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"status\"}", session), "\"organ\":null"),
+    "status should report no organ");
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"groups\"}", session),
+      "\"groups\":[\"Main\",\"Echo\"]"),
+    "groups should list the audio groups");
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"tree\"}", session), "no organ is open"),
+    "tree should need an organ");
+}
+
+void GOTestRemoteCommandHandler::TestTree() {
+  RemoteTestTree tree(*this->controller);
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  target.p_root = tree.o_root.get();
+
+  const std::string response
+    = handler.HandleLine("{\"cmd\":\"tree\"}", session);
+
+  this->GOAssert(contains(response, "\"name\":\"Great\""), response);
+  this->GOAssert(
+    contains(response, "\"name\":\"Principal 8'\""), "Rank should be listed");
+  this->GOAssert(
+    contains(response, "\"notes\":[36,37]"), "Notes should be listed");
+  this->GOAssert(
+    !contains(response, "Pipe0"), "Pipes should not be listed as children");
+}
+
+void GOTestRemoteCommandHandler::TestSelectGetSet() {
+  RemoteTestTree tree(*this->controller);
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  target.p_root = tree.o_root.get();
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"set\",\"setting\":\"gain\",\"note\":36,\"value\":1}",
+        session),
+      "no pipes are selected"),
+    "set should need a selection");
+
+  const std::string selected = handler.HandleLine(
+    "{\"id\":\"a\",\"cmd\":\"select\",\"nodes\":[[\"Great\",\"Tierce 1 "
+    "3/5\"],[0,0]]}",
+    session);
+
+  this->GOAssert(
+    contains(selected, "{\"id\":\"a\",\"ok\":true,\"notes\":[36,37]}"),
+    selected);
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"set\",\"setting\":\"gain\",\"note\":36,\"value\":2.5}",
+        session),
+      "\"ok\":true"),
+    "set should succeed");
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == 2.5f
+      && tree.mp_pipes[2]->GetPipeConfig().GetGain() == 2.5f,
+    "set should change the pipes of both ranks at once");
+  this->GOAssert(target.m_NChanges == 1, "set should refresh the windows");
+
+  const std::string values = handler.HandleLine(
+    "{\"cmd\":\"get\",\"setting\":\"gain\",\"notes\":[36]}", session);
+
+  this->GOAssert(
+    contains(values, "\"values\":[{\"note\":36,\"value\":2.5}]"), values);
+}
+
+void GOTestRemoteCommandHandler::TestRampDeltaRevert() {
+  RemoteTestTree tree(*this->controller);
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  target.p_root = tree.o_root.get();
+
+  const float originalTuning
+    = tree.mp_pipes[0]->GetPipeConfig().GetManualTuning();
+
+  handler.HandleLine(
+    "{\"cmd\":\"select\",\"nodes\":[[\"Great\",\"Principal 8'\"]]}", session);
+  handler.HandleLine(
+    "{\"cmd\":\"ramp\",\"setting\":\"manual_tuning\",\"first_note\":36,"
+    "\"last_note\":37,\"first_value\":-2,\"last_value\":2}",
+    session);
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetManualTuning() == -2.0f
+      && tree.mp_pipes[1]->GetPipeConfig().GetManualTuning() == 2.0f,
+    "ramp should set the ends of the range");
+  handler.HandleLine(
+    "{\"cmd\":\"delta_all\",\"setting\":\"manual_tuning\",\"delta\":1}",
+    session);
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetManualTuning() == -1.0f
+      && tree.mp_pipes[1]->GetPipeConfig().GetManualTuning() == 3.0f,
+    "delta_all should add to every pipe");
+  this->GOAssert(
+    tree.mp_pipes[2]->GetPipeConfig().GetManualTuning() == originalTuning,
+    "an unselected rank should not change");
+  handler.HandleLine("{\"cmd\":\"revert\"}", session);
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetManualTuning() == originalTuning
+      && tree.mp_pipes[1]->GetPipeConfig().GetManualTuning() == originalTuning,
+    "revert should restore the selection time values");
+}
+
+void GOTestRemoteCommandHandler::TestRoute() {
+  RemoteTestTree tree(*this->controller);
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  target.p_root = tree.o_root.get();
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"route\",\"node\":[\"Great\",\"Principal 8'\"],"
+        "\"group\":\"Echo\"}",
+        session),
+      "\"ok\":true"),
+    "route should succeed");
+  this->GOAssert(
+    tree.o_rank1->GetPipeConfig().GetAudioGroup() == wxT("Echo"),
+    "route should set the audio group of the rank");
+  this->GOAssert(target.m_NChanges == 1, "route should refresh the windows");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"route\",\"node\":[\"Great\"],\"group\":\"Nowhere\"}",
+        session),
+      "\"ok\":false"),
+    "an unknown group should be refused");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"route\",\"node\":[\"Great\",\"Principal 8'\"],"
+        "\"group\":\"\"}",
+        session),
+      "\"ok\":true"),
+    "an empty group should be accepted");
+  this->GOAssert(
+    tree.o_rank1->GetPipeConfig().GetAudioGroup().IsEmpty(),
+    "an empty group should make the rank inherit");
+}
+
+void GOTestRemoteCommandHandler::TestSaveAndErrors() {
+  RemoteTestTree tree(*this->controller);
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+
+  target.p_root = tree.o_root.get();
+  this->GOAssert(
+    contains(handler.HandleLine("{\"cmd\":\"save\"}", session), "\"ok\":true")
+      && target.m_NSaves == 1,
+    "save should save the organ");
+  this->GOAssert(
+    contains(handler.HandleLine("{not json", session), "\"ok\":false"),
+    "bad JSON should be an error");
+  this->GOAssert(
+    contains(handler.HandleLine("{\"cmd\":\"fly\"}", session), "unknown"),
+    "an unknown command should be an error");
+  this->GOAssert(
+    contains(
+      handler.HandleLine(
+        "{\"cmd\":\"select\",\"nodes\":[[\"Swell\"]]}", session),
+      "\"ok\":false"),
+    "an unknown node should be refused");
+}

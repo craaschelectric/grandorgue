@@ -64,6 +64,13 @@ public:
   void ShowVoicingDialog(
     const std::vector<GOPipeConfigNode *> &mpNodes) override;
 
+  /**
+   * Shows the new pipe settings after they have been changed outside of this
+   * dialog, by the remote control. The Pipes tab is reloaded only if it has no
+   * unapplied changes
+   */
+  void OnPipesChangedElsewhere();
+
 private:
   void ButtonStatesChanged() override;
 

@@ -381,6 +381,10 @@ GOConfig::GOConfig(
       MIDI_PLAY_CHANNELS_PEDAL_LAST),
     CheckForUpdatesAtStartup(
       this, GENERAL, wxT("CheckForUpdatesAtStartup"), true),
+    RemoteControlPort(this, GENERAL, wxT("RemoteControlPort"), 0, 65535, 0),
+    RemoteControlAddress(
+      this, GENERAL, wxT("RemoteControlAddress"), wxEmptyString),
+    RemoteControlToken(this, GENERAL, wxT("RemoteControlToken"), wxEmptyString),
     m_MidiIn(MIDI_IN),
     m_MidiOut(MIDI_OUT),
     MetronomeMeasure(this, wxT("Metronome"), wxT("Measure"), 0, 32, 4),

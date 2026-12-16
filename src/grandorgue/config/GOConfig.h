@@ -209,6 +209,13 @@ public:
 
   GOSettingBool CheckForUpdatesAtStartup;
 
+  // The TCP port of the remote control server, 0 = off
+  GOSettingUnsigned RemoteControlPort;
+  // The address that the remote control server listens on, empty = all
+  GOSettingString RemoteControlAddress;
+  // The token that a remote control client must send first, empty = none
+  GOSettingString RemoteControlToken;
+
   GOMidiDeviceConfigList m_MidiIn;
   GOMidiDeviceConfigList m_MidiOut;
 

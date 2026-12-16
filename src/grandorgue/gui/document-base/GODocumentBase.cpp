@@ -29,6 +29,15 @@ bool GODocumentBase::showWindow(WindowType type, void *data) {
   return false;
 }
 
+GODocumentView *GODocumentBase::FindWindowView(WindowType type, void *data) {
+  GODocumentView *pView = nullptr;
+
+  for (const WindowInfo &info : m_Windows)
+    if (!pView && info.type == type && info.data == data)
+      pView = info.window;
+  return pView;
+}
+
 void GODocumentBase::registerWindow(
   WindowType type, void *data, GODocumentView *window) {
   WindowInfo info;

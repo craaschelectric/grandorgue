@@ -39,6 +39,8 @@ class wxSpinCtrl;
 class wxToolBar;
 class wxToolBarToolBase;
 
+class GORemoteControlServer;
+
 class GOAppWindow : public wxFrame,
                     private GOHelpRequestor,
                     public GOResizable,
@@ -64,6 +66,8 @@ private:
 
   std::unique_ptr<GOGuiOrgan> mp_organ;
   GOOrganController *p_OrganController;
+  /** The remote control server. It is off when its port setting is 0 */
+  std::unique_ptr<GORemoteControlServer> o_RemoteControl;
   wxToolBar *m_ToolBar;
   GOAudioGauge *m_SamplerUsage;
   wxControl *m_VolumeControl;

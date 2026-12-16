@@ -41,6 +41,7 @@
 #include "testing/model/GOTestWindchest.h"
 #include "testing/model/registry/GOTestDynamicRegistry.h"
 #include "testing/model/registry/GOTestFreezableRegistry.h"
+#include "testing/remote/GOTestRemoteCommandHandler.h"
 #include "testing/scheduler/GOTestScheduler.h"
 #include "testing/sound/GOTestSoundCallbackConnector.h"
 #include "testing/sound/GOTestSoundOrganEngine.h"
@@ -268,6 +269,7 @@ int main(int argc, char *argv[]) {
   GOTestSwitch testSwitch;
   GOTestTremulant testTremulant;
   GOTestWindchest testWindchest;
+  GOTestRemoteCommandHandler testRemoteCommandHandler;
   GOTestDynamicRegistry testDynamicRegistry;
   GOTestFreezableRegistry testFreezableRegistry;
   GOTestScheduler testScheduler;

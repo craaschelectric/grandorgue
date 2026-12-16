@@ -18,6 +18,7 @@ set(go_tests
     model/GOTestTremulant.cpp
     model/GOTestTremulantFixture.cpp
     model/GOTestWindchest.cpp
+    remote/GOTestRemoteCommandHandler.cpp
     model/registry/GOTestDynamicRegistry.cpp
     model/registry/GOTestFreezableRegistry.cpp
     scheduler/GOTestScheduler.cpp

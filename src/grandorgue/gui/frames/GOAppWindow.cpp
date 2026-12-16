@@ -44,6 +44,7 @@
 #include "loader/cache/GOCacheCleaner.h"
 #include "midi/GOMidiSystem.h"
 #include "midi/events/GOMidiEvent.h"
+#include "remote/GORemoteControlServer.h"
 #include "sound/GOSoundSystem.h"
 #include "temperaments/GOTemperament.h"
 #include "threading/GOMutexLocker.h"
@@ -411,9 +412,16 @@ GOAppWindow::GOAppWindow(
 
   m_listener.Register(&r_MidiSystem);
   m_isMeterReady = true;
+
+  o_RemoteControl = std::make_unique<GORemoteControlServer>(r_config, [this]() {
+    if (mp_organ)
+      mp_organ->OnRemotePipesChanged();
+  });
+  o_RemoteControl->EnsureStarted();
 }
 
 GOAppWindow::~GOAppWindow() {
+  o_RemoteControl.reset();
   m_isMeterReady = false;
   m_listener.SetCallback(NULL);
   r_SoundSystem.SetCloseListener(nullptr);
@@ -647,6 +655,7 @@ bool GOAppWindow::CloseOrgan(bool isForce) {
 
       if (m_locker.IsLocked()) {
         EnsureOrganStopped();
+        o_RemoteControl->SetOrganController(nullptr);
         p_OrganController->SetModificationListener(nullptr);
         p_OrganController = nullptr;
         mp_organ.reset();
@@ -673,6 +682,7 @@ void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
      */
     GOOrganController *const pOldController = p_OrganController;
 
+    o_RemoteControl->SetOrganController(nullptr);
     p_OrganController = nullptr;
     if (pOldController && pOldController->IsOrganStarted())
       pOldController->StopOrgan(r_SoundSystem);
@@ -682,6 +692,7 @@ void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
 
     if (p_OrganController)
       p_OrganController->SetModificationListener(this);
+    o_RemoteControl->SetOrganController(p_OrganController);
     EnsureOrganStartedIfReady();
   }
 }

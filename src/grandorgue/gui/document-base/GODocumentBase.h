@@ -35,6 +35,11 @@ public:
 
   bool WindowExists(WindowType type, void *data);
   bool showWindow(WindowType type, void *data);
+  /**
+   * @return the registered window of the type and data, nullptr if there is
+   *   none
+   */
+  GODocumentView *FindWindowView(WindowType type, void *data);
   void registerWindow(WindowType type, void *data, GODocumentView *window);
   void unregisterWindow(GODocumentView *window);
 };
