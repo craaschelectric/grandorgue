@@ -307,6 +307,19 @@ bool GORemoteCommandHandler::Execute(
   } else if (cmd == "save_config") {
     r_target.SaveConfig();
     isOk = true;
+  } else if (cmd == "enclosures") {
+    std::string enclosures;
+
+    for (const auto &enclosure : r_target.GetEnclosures()) {
+      enclosures += enclosures.empty() ? "" : ",";
+      enclosures += "{\"name\":" + quoteJson(to_utf8(enclosure.name))
+        + ",\"value\":" + std::to_string(enclosure.ownValue)
+        + ",\"effective\":" + std::to_string(enclosure.effectiveValue)
+        + ",\"following\":" + (enclosure.isFollowing ? "true" : "false")
+        + "}";
+    }
+    isOk = true;
+    outResult = ",\"enclosures\":[" + enclosures + "]";
   } else if (cmd == "audio_devices") {
     std::string devices;
 

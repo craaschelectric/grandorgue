@@ -16,6 +16,7 @@
 #include "sound/GOSoundSystem.h"
 
 #include "GOOrganController.h"
+#include "model/GOEnclosure.h"
 
 namespace {
 
@@ -137,6 +138,20 @@ bool GORemoteControlServer::ApplyAudioOutputs() {
 }
 
 void GORemoteControlServer::SaveConfig() { r_config.Flush(); }
+
+std::vector<GORemoteCommandHandler::EnclosureInfo> GORemoteControlServer::
+  GetEnclosures() {
+  std::vector<GORemoteCommandHandler::EnclosureInfo> enclosures;
+
+  if (p_OrganController)
+    for (const GOEnclosure *pEnclosure : p_OrganController->GetEnclosures())
+      enclosures.push_back(
+        {pEnclosure->GetName(),
+         pEnclosure->GetOwnEnclosureValue(),
+         pEnclosure->GetEnclosureValue(),
+         pEnclosure->IsFollowing()});
+  return enclosures;
+}
 
 unsigned GORemoteControlServer::GetSampleRate() {
   return r_config.SampleRate();

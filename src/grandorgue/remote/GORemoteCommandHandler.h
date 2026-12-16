@@ -57,6 +57,16 @@ public:
     std::vector<std::vector<GOAudioDeviceConfig::GroupOutput>> channels;
   };
 
+  /** The position of a swell shoe (enclosure) */
+  struct EnclosureInfo {
+    wxString name;
+    /** The position set by its own shoe, 0 to 127 */
+    int ownValue;
+    /** The position in effect, the followed shoe's while following */
+    int effectiveValue;
+    bool isFollowing;
+  };
+
   /** What the commands act on. Implemented by the server for the live organ */
   class Target {
   public:
@@ -110,6 +120,8 @@ public:
      * the settings file
      */
     virtual void SaveConfig() = 0;
+    /** @return the enclosures of the open organ, empty if none */
+    virtual std::vector<EnclosureInfo> GetEnclosures() = 0;
     /** @return the sample rate and the samples per buffer of the settings */
     virtual unsigned GetSampleRate() = 0;
     virtual unsigned GetSamplesPerBuffer() = 0;

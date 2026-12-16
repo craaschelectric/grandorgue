@@ -87,6 +87,7 @@ private:
   std::vector<GOAudioDeviceConfig> &GetAudioDeviceConfigs() override;
   bool ApplyAudioOutputs() override;
   void SaveConfig() override;
+  std::vector<GORemoteCommandHandler::EnclosureInfo> GetEnclosures() override;
   unsigned GetSampleRate() override;
   unsigned GetSamplesPerBuffer() override;
   std::vector<GORemoteCommandHandler::AudioDeviceInfo> ListAudioDevices()

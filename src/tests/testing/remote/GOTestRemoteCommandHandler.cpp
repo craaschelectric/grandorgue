@@ -123,6 +123,9 @@ public:
     return m_IsLiveApplicable;
   }
   void SaveConfig() override { m_NConfigSaves++; }
+  std::vector<GORemoteCommandHandler::EnclosureInfo> GetEnclosures() override {
+    return {{wxT("Swell"), 30, 30, false}, {wxT("Choir"), 100, 30, true}};
+  }
   unsigned GetSampleRate() override { return 48000; }
   unsigned GetSamplesPerBuffer() override { return 256; }
   std::vector<GORemoteCommandHandler::AudioDeviceInfo> ListAudioDevices()
@@ -504,6 +507,11 @@ void GOTestRemoteCommandHandler::TestAudioSetup() {
       handler.HandleLine("{\"cmd\":\"outputs\"}", session),
       "\"sample_rate\":48000,\"samples_per_buffer\":256"),
     "outputs should give the sample rate and the buffer size");
+  this->GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"enclosures\"}", session),
+      "{\"name\":\"Choir\",\"value\":100,\"effective\":30,\"following\":true}"),
+    "enclosures should give the own and the effective positions");
 
   const std::string response = handler.HandleLine(
     "{\"cmd\":\"audio_setup\",\"groups\":[\"Great\",\"Pedal\"],"
