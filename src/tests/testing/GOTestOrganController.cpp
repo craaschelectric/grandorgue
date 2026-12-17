@@ -6,6 +6,8 @@
 
 #include "GOTestOrganController.h"
 
+#include <cmath>
+#include <format>
 #include <set>
 #include <string>
 #include <vector>
@@ -16,6 +18,8 @@
 #include "control/GOButtonControl.h"
 #include "loader/GOOrganReader.h"
 #include "loader/GOProgressMonitor.h"
+#include "midi/GOMidiMap.h"
+#include "midi/events/GOMidiEvent.h"
 #include "model/GOEnclosure.h"
 #include "model/GOWindchest.h"
 
@@ -46,6 +50,7 @@ void GOTestOrganController::run() {
   try {
     GO_RUN_TEST(TestOnStateLifecycleSending())
     GO_RUN_TEST(TestOrganCoreData())
+    GO_RUN_TEST(TestMasterFineTuning())
   } catch (const wxString &e) {
     throw GOTestException(
       std::string("Unexpected wxString exception: ") + e.ToStdString());
@@ -207,4 +212,32 @@ void GOTestOrganController::TestOrganCoreData() {
   GOAssert(
     controller->GetWindchestCount() == 0,
     "A second ClearOrganCoreData() call should be a safe no-op");
+}
+
+void GOTestOrganController::TestMasterFineTuning() {
+  GOMidiMap map;
+  GOMidiEvent event;
+  const bool wasModified = controller->IsOrganModified();
+
+  GOAssert(
+    controller->GetExternalTuning() == 0,
+    "The runtime pitch offset should start at 0");
+  /* 0x2000 + 4096 is +50 cents */
+  event.FromMidi({0xF0, 0x7F, 0x7F, 0x04, 0x03, 0x00, 0x60, 0xF7}, map);
+  controller->ProcessMidi(event);
+  GOAssert(
+    controller->GetExternalTuning() == 50.0f,
+    std::format(
+      "+50 cents expected, got {}", controller->GetExternalTuning()));
+
+  /* 0x2000 - 100 is -1.2207 cents, applied as -1.2 */
+  event.FromMidi({0xF0, 0x7F, 0x7F, 0x04, 0x03, 0x1C, 0x3F, 0xF7}, map);
+  controller->ProcessMidi(event);
+  GOAssert(
+    std::abs(controller->GetExternalTuning() + 1.2f) < 0.001f,
+    std::format(
+      "-1.2 cents expected, got {}", controller->GetExternalTuning()));
+  GOAssert(
+    controller->IsOrganModified() == wasModified,
+    "The runtime pitch offset should not mark the organ modified");
 }

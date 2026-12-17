@@ -119,10 +119,37 @@ void GOTestMidiEvent::TestGoSetupTooShort() {
     "A 7-byte GrandOrgue setup message should be ignored");
 }
 
+void GOTestMidiEvent::TestMasterFineTuning() {
+  GOMidiMap map;
+  GOMidiEvent event;
+
+  /* F0 7F id 04 03 lsb msb F7: +50 cents is 0x2000 + 4096 = 0x3000 */
+  event.FromMidi({0xF0, 0x7F, 0x7F, 0x04, 0x03, 0x00, 0x60, 0xF7}, map);
+  GOAssert(
+    event.GetMidiType() == GOMidiEvent::MIDI_SYSEX_MASTER_FINE_TUNING,
+    "A Master Fine Tuning message should be recognized");
+  GOAssert(
+    event.GetValue() == 0x3000,
+    std::format("Value should be 0x3000, got {:#x}", event.GetValue()));
+
+  /* the device id is any one */
+  event.FromMidi({0xF0, 0x7F, 0x10, 0x04, 0x03, 0x7F, 0x3F, 0xF7}, map);
+  GOAssert(
+    event.GetValue() == 0x1FFF,
+    std::format("Value should be 0x1fff, got {:#x}", event.GetValue()));
+
+  /* Master Coarse Tuning (04 04) is not taken for fine tuning */
+  event.FromMidi({0xF0, 0x7F, 0x7F, 0x04, 0x04, 0x00, 0x40, 0xF7}, map);
+  GOAssert(
+    event.GetMidiType() != GOMidiEvent::MIDI_SYSEX_MASTER_FINE_TUNING,
+    "A Master Coarse Tuning message should not be taken for fine tuning");
+}
+
 void GOTestMidiEvent::run() {
   GO_RUN_TEST(TestRodgersStopChange())
   GO_RUN_TEST(TestRodgersStopChangeEmptyData())
   GO_RUN_TEST(TestRodgersStopChangeTooShort())
   GO_RUN_TEST(TestGoSetup())
   GO_RUN_TEST(TestGoSetupTooShort())
+  GO_RUN_TEST(TestMasterFineTuning())
 }

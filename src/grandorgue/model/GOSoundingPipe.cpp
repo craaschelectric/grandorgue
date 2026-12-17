@@ -544,7 +544,8 @@ void GOSoundingPipe::UpdateTuning() {
     ? GetManualTuningPitchOffset()
     : GetAutoTuningPitchOffset();
 
-  m_SoundProvider.SetTuning(pitchAdjustment + m_TemperamentOffset);
+  m_SoundProvider.SetTuning(
+    pitchAdjustment + m_TemperamentOffset + p_OrganModel->GetExternalTuning());
 }
 
 unsigned GOSoundingPipe::GetEffectiveAudioGroupId() const {

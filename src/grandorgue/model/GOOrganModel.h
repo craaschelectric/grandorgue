@@ -84,6 +84,8 @@ protected:
   ptr_vector<GOSwitch> m_switches;
   ptr_vector<GOTremulant> m_tremulants;
   ptr_vector<GORank> m_ranks;
+  // Runtime pitch offset in cents from outside (tuning SysEx); never saved
+  float m_ExternalTuning;
   ptr_vector<GOPistonControl> m_pistons;
   ptr_vector<GODivisionalCoupler> m_DivisionalCoupler;
   ptr_vector<GOGeneralButtonControl> m_generals;
@@ -223,6 +225,18 @@ public:
   /** @return the total number of ranks, including ODF ranks and ranks added
    * later via AddRank() */
   unsigned GetRankCount() const { return m_ranks.size(); }
+
+  /** @return the runtime pitch offset in cents that is added to every pipe */
+  float GetExternalTuning() const { return m_ExternalTuning; }
+
+  /**
+   * Sets the runtime pitch offset in cents that is added to every pipe on top
+   * of its own tuning and the temperament, and retunes all pipes at once. It
+   * is not part of the organ settings: it is neither saved nor marks the organ
+   * modified.
+   * @param cents the offset in cents
+   */
+  void SetExternalTuning(float cents);
 
   const GORank *GetRank(unsigned index) const { return m_ranks[index]; }
   GORank *GetRank(unsigned index) { return m_ranks[index]; }

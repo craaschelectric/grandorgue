@@ -46,6 +46,9 @@ public:
     MIDI_SYSEX_HW_STRING,
     MIDI_SYSEX_HW_LCD,
     MIDI_SYSEX_RODGERS_STOP_CHANGE,
+    /** Universal real time Master Fine Tuning (F0 7F id 04 03 lsb msb F7);
+     * the value is the 14-bit tuning word, 0x2000 = no change */
+    MIDI_SYSEX_MASTER_FINE_TUNING,
   };
 
 private:

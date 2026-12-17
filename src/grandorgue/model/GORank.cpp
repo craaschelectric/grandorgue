@@ -180,6 +180,15 @@ void GORank::SetTemperament(const GOTemperament &temperament) {
     m_Pipes[j]->SetTemperament(temperament);
 }
 
+void GORank::UpdateTuning() {
+  for (GOPipe *pPipe : m_Pipes) {
+    GOPipeUpdateCallback *pCallback = dynamic_cast<GOPipeUpdateCallback *>(pPipe);
+
+    if (pCallback)
+      pCallback->UpdateTuning();
+  }
+}
+
 void GORank::PreparePlayback() {
   SendEmptyMidiKey();
   for (unsigned i = 0; i < m_MaxNoteVelocities.size(); i++)

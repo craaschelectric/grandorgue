@@ -35,6 +35,12 @@ private:
    * live GOMidiSystem or a configured GOMidiRecorder, which GOTestExe lacks.
    */
   void TestOnStateLifecycleSending();
+
+  /*
+   * A Master Fine Tuning SysEx sets the runtime pitch offset in 0.1 cent steps
+   * without marking the organ modified.
+   */
+  void TestMasterFineTuning();
 };
 
 #endif /* GOTESTORGANCONTROLLER_H */

@@ -51,6 +51,7 @@ GOOrganModel::GOOrganModel(GOConfig &config)
     m_GeneralsStoreDivisionalCouplers(false),
     m_CombinationsStoreNonDisplayedDrawstops(false),
     m_RootPipeConfigNode(nullptr, this, nullptr),
+    m_ExternalTuning(0),
     m_OrganModelModified(false),
     m_FirstManual(0),
     m_ODFManualCount(0),
@@ -60,6 +61,14 @@ GOOrganModel::GOOrganModel(GOConfig &config)
 }
 
 GOOrganModel::~GOOrganModel() {}
+
+void GOOrganModel::SetExternalTuning(float cents) {
+  if (cents != m_ExternalTuning) {
+    m_ExternalTuning = cents;
+    for (GORank *pRank : m_ranks)
+      pRank->UpdateTuning();
+  }
+}
 
 unsigned GOOrganModel::GetRecorderElementID(const wxString &name) {
   return m_config.GetMidiMap().EnsureRecorderElementName(name);

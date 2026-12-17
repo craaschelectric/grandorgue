@@ -103,6 +103,7 @@ public:
 
   GOPipeConfigNode *GetRootPipeConfigNode() override { return p_root; }
   wxString GetOrganName() override { return wxT("Test organ"); }
+  float GetExternalTuning() override { return 0; }
   std::vector<wxString> GetAudioGroups() override {
     return {wxT("Main"), wxT("Echo")};
   }

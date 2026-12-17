@@ -101,6 +101,10 @@ wxString GORemoteControlServer::GetOrganName() {
   return p_OrganController ? p_OrganController->GetOrganName() : wxString();
 }
 
+float GORemoteControlServer::GetExternalTuning() {
+  return p_OrganController ? p_OrganController->GetExternalTuning() : 0;
+}
+
 std::vector<wxString> GORemoteControlServer::GetAudioGroups() {
   return r_config.GetAudioGroups();
 }

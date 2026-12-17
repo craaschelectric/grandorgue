@@ -81,6 +81,7 @@ private:
   wxString GetOrganName() override;
   std::vector<wxString> GetAudioGroups() override;
   bool SaveOrgan() override;
+  float GetExternalTuning() override;
   void OnPipesChanged() override;
   void PrepareAudioGroupRouting(
     GOPipeConfigNode &node, const wxString &effectiveAudioGroup) override;

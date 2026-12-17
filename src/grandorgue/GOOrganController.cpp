@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 
 #include <wx/filename.h>
 #include <wx/log.h>
@@ -333,6 +334,9 @@ void GOOrganController::LoadOrganCoreData(GOConfigReader &cfg) {
   m_SoundEngine.SetGain(volume > 20 ? 0 : volume);
   m_Temperament
     = cfg.ReadString(CMBSetting, WX_ORGAN, wxT("Temperament"), false);
+  // An organ without a temperament of its own plays in equal temperament
+  if (m_Temperament.IsEmpty())
+    m_Temperament = wxT("Equal temperament");
 
   // It must be created before GOOrganModel::Load because lots of objects
   // reference to it
@@ -992,9 +996,16 @@ void GOOrganController::ProcessMidi(const GOMidiEvent &event) {
   } else if (event.GetMidiType() == GOMidiEvent::MIDI_SYSEX_GO_SETUP) {
     if (!m_MidiSamplesetMatch[event.GetDevice()])
       return;
-  }
+  } else if (
+    event.GetMidiType() == GOMidiEvent::MIDI_SYSEX_MASTER_FINE_TUNING) {
+    // 0x2000 is no change; 8192 steps span 100 cents. Applied in 0.1 cent steps
+    const float cents = (event.GetValue() - 0x2000) * 100.0f / 8192.0f;
 
-  GOEventDistributor::SendMidi(event);
+    SetExternalTuning(std::round(cents * 10.0f) / 10.0f);
+  }
+  // The tuning is for the organ as a whole, not for its MIDI objects
+  if (event.GetMidiType() != GOMidiEvent::MIDI_SYSEX_MASTER_FINE_TUNING)
+    GOEventDistributor::SendMidi(event);
 }
 
 void GOOrganController::Reset() {

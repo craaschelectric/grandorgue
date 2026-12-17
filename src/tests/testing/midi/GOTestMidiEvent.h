@@ -22,6 +22,7 @@ private:
   void TestRodgersStopChangeTooShort();
   void TestGoSetup();
   void TestGoSetupTooShort();
+  void TestMasterFineTuning();
 
 public:
   std::string GetName() override { return TEST_NAME; }

@@ -78,6 +78,9 @@ public:
     /** @return the name of the open organ, empty if none */
     virtual wxString GetOrganName() = 0;
 
+    /** @return the runtime pitch offset in cents from the tuning SysEx */
+    virtual float GetExternalTuning() = 0;
+
     /** @return the names of the audio groups that pipes can be routed to */
     virtual std::vector<wxString> GetAudioGroups() = 0;
 

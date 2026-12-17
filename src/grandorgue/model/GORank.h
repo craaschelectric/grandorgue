@@ -84,6 +84,9 @@ public:
   GOPipeConfigNode &GetPipeConfig();
   void SetTemperament(const GOTemperament &temperament);
 
+  /** Recomputes the tuning of all pipes of the rank */
+  void UpdateTuning();
+
   wxString GetElementStatus() override;
   std::vector<wxString> GetElementActions() override;
   void TriggerElementActions(unsigned no) override;

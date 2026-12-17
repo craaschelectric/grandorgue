@@ -118,6 +118,13 @@ void GOMidiEvent::FromMidi(
       SetMidiType(MIDI_SYSEX_JOHANNUS_11);
       break;
     }
+    if (
+      msg.size() == 8 && msg[0] == 0xF0 && msg[1] == 0x7F && msg[3] == 0x04
+      && msg[4] == 0x03 && msg[7] == 0xF7) {
+      SetValue(((msg[6] & 0x7F) << 7) | (msg[5] & 0x7F));
+      SetMidiType(MIDI_SYSEX_MASTER_FINE_TUNING);
+      break;
+    }
     if (msg.size() == 6 && msg[0] == 0xF0 && msg[1] == 0x31 && msg[5] == 0xF7) {
       SetValue(
         ((msg[2] & 0x7F) << 14) | ((msg[3] & 0x7F) << 7) | (msg[4] & 0x7F));

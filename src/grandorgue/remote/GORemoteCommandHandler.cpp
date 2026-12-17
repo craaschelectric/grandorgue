@@ -228,7 +228,8 @@ bool GORemoteCommandHandler::Execute(
     outResult = ",\"organ\":"
       + (hasOrgan ? quoteJson(to_utf8(r_target.GetOrganName()))
                   : std::string("null"))
-      + ",\"selected_notes\":" + format_notes(voicing.GetVoicedMidiNotes());
+      + ",\"selected_notes\":" + format_notes(voicing.GetVoicedMidiNotes())
+      + ",\"tuning_offset\":" + std::to_string(r_target.GetExternalTuning());
   } else if (cmd == "groups") {
     std::string groups;
 
