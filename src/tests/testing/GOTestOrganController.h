@@ -41,6 +41,9 @@ private:
    * without marking the organ modified.
    */
   void TestMasterFineTuning();
+
+  /* The original temperament is never used: equal temperament replaces it */
+  void TestNoOriginalTemperament();
 };
 
 #endif /* GOTESTORGANCONTROLLER_H */

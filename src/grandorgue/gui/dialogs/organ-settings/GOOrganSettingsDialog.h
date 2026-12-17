@@ -52,6 +52,11 @@ private:
    * them, and they destroy themselves when closed.
    */
   std::map<std::set<GOPipeConfigNode *>, GOVoicingDialog *> mp_VoicingWindows;
+  /**
+   * The open voicing windows that hold the autosave of the organ. Each one
+   * releases it once, when it is hidden or destroyed
+   */
+  std::set<const wxObject *> mp_AutoSaveHolders;
 
 public:
   GOOrganSettingsDialog(

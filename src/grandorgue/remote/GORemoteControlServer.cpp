@@ -35,7 +35,8 @@ GORemoteControlServer::GORemoteControlServer(
     p_OrganController(nullptr),
     f_OnPipesChanged(fOnPipesChanged),
     f_RestartSound(fRestartSound),
-    m_handler(*this, config.RemoteControlToken()) {
+    m_handler(*this, config.RemoteControlToken()),
+    m_IsAutoSaveHeld(false) {
   Bind(
     wxEVT_SOCKET,
     &GORemoteControlServer::OnServerEvent,
@@ -89,7 +90,24 @@ void GORemoteControlServer::SetOrganController(
   GOOrganController *pOrganController) {
   for (auto &entry : mo_clients)
     GORemoteCommandHandler::ForgetOrgan(entry.second->session);
+  // A hold belongs to the organ that is being closed
+  m_IsAutoSaveHeld = false;
   p_OrganController = pOrganController;
+}
+
+void GORemoteControlServer::UpdateAutoSaveHold() {
+  bool isHoldWanted = false;
+
+  for (const auto &entry : mo_clients)
+    isHoldWanted = isHoldWanted || entry.second->session.voicing.HasVoicedPipes();
+  if (p_OrganController && isHoldWanted != m_IsAutoSaveHeld) {
+    // Releasing lets the autosave write the voicing that was not saved
+    if (isHoldWanted)
+      p_OrganController->HoldAutoSave();
+    else
+      p_OrganController->ReleaseAutoSave();
+    m_IsAutoSaveHeld = isHoldWanted;
+  }
 }
 
 GOPipeConfigNode *GORemoteControlServer::GetRootPipeConfigNode() {
@@ -295,6 +313,7 @@ bool GORemoteControlServer::ReadClient(Client &client) {
         line.pop_back();
       if (!line.empty()) {
         client.outBuffer += m_handler.HandleLine(line, client.session) + "\n";
+        UpdateAutoSaveHold();
         isOk = FlushClient(client);
       }
       lineEnd = client.inBuffer.find('\n');
@@ -327,6 +346,7 @@ bool GORemoteControlServer::FlushClient(Client &client) {
 
 void GORemoteControlServer::CloseClient(wxSocketBase *pSocket) {
   mo_clients.erase(pSocket);
+  UpdateAutoSaveHold();
   pSocket->Notify(false);
   pSocket->Destroy();
 }

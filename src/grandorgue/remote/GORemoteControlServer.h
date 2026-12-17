@@ -76,6 +76,16 @@ private:
   /** The connected clients by their sockets */
   std::map<wxSocketBase *, std::unique_ptr<Client>> mo_clients;
 
+  /**
+   * Does this server hold the autosave of p_OrganController? It is held while
+   * a client has voiced pipes selected, so that their voicing reaches the
+   * settings file only through the save command
+   */
+  bool m_IsAutoSaveHeld;
+
+  /** Holds or releases the autosave as the clients' selections need */
+  void UpdateAutoSaveHold();
+
   // GORemoteCommandHandler::Target
   GOPipeConfigNode *GetRootPipeConfigNode() override;
   wxString GetOrganName() override;

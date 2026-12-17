@@ -51,6 +51,7 @@ void GOTestOrganController::run() {
     GO_RUN_TEST(TestOnStateLifecycleSending())
     GO_RUN_TEST(TestOrganCoreData())
     GO_RUN_TEST(TestMasterFineTuning())
+    GO_RUN_TEST(TestNoOriginalTemperament())
   } catch (const wxString &e) {
     throw GOTestException(
       std::string("Unexpected wxString exception: ") + e.ToStdString());
@@ -239,4 +240,21 @@ void GOTestOrganController::TestMasterFineTuning() {
   GOAssert(
     controller->IsOrganModified() == wasModified,
     "The runtime pitch offset should not mark the organ modified");
+}
+
+void GOTestOrganController::TestNoOriginalTemperament() {
+  for (const wxString &name :
+       {wxString(), wxString(wxT("Original temperament")), wxString(wxT("?"))}) {
+    controller->SetTemperament(name);
+    GOAssert(
+      controller->GetTemperament() == wxT("Equal temperament"),
+      std::format(
+        "\"{}\" should give equal temperament, got \"{}\"",
+        name.ToStdString(),
+        controller->GetTemperament().ToStdString()));
+  }
+  controller->SetTemperament(wxT("Pythagorean"));
+  GOAssert(
+    controller->GetTemperament() != wxT("Equal temperament"),
+    "Another temperament than the original one should be kept");
 }

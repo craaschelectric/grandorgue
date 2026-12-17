@@ -125,6 +125,8 @@ void GOOrganSettingsDialog::RemoveView() {
     p_Controller->RemoveModificationListener(this);
     p_Controller = nullptr;
   }
+  // The holds end with the organ controller
+  mp_AutoSaveHolders.clear();
   CloseVoicingWindows();
   GODocumentView::RemoveView();
 }
@@ -168,6 +170,9 @@ void GOOrganSettingsDialog::ShowVoicingDialog(
         });
 
       mp_VoicingWindows[mpVoicedNodes] = pWindow;
+      // The voicing reaches the settings file by Save or when the window closes
+      p_Controller->HoldAutoSave();
+      mp_AutoSaveHolders.insert(pWindow);
       pWindow->Bind(
         wxEVT_DESTROY, &GOOrganSettingsDialog::OnVoicingDestroyed, this);
       pWindow->ShowAdvanced();
@@ -225,6 +230,9 @@ void GOOrganSettingsDialog::ForgetVoicingWindow(const wxObject *pWindow) {
       it = mp_VoicingWindows.erase(it);
     else
       ++it;
+  // Releasing lets the autosave write the voicing of the closed window
+  if (mp_AutoSaveHolders.erase(pWindow) && p_Controller)
+    p_Controller->ReleaseAutoSave();
 }
 
 void GOOrganSettingsDialog::OnVoicingDestroyed(wxWindowDestroyEvent &event) {

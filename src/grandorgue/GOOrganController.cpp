@@ -334,9 +334,6 @@ void GOOrganController::LoadOrganCoreData(GOConfigReader &cfg) {
   m_SoundEngine.SetGain(volume > 20 ? 0 : volume);
   m_Temperament
     = cfg.ReadString(CMBSetting, WX_ORGAN, wxT("Temperament"), false);
-  // An organ without a temperament of its own plays in equal temperament
-  if (m_Temperament.IsEmpty())
-    m_Temperament = wxT("Equal temperament");
 
   // It must be created before GOOrganModel::Load because lots of objects
   // reference to it
@@ -1048,8 +1045,15 @@ void GOOrganController::SetTemperament(const GOTemperament &temperament) {
 }
 
 void GOOrganController::SetTemperament(const wxString &name) {
+  GOTemperamentList &temperaments = m_config.GetTemperaments();
+  const GOTemperament &found = temperaments.GetTemperament(name);
+  // The original temperament (also for an empty or unknown name) is never
+  // used: equal temperament is played instead
   const GOTemperament &temperament
-    = m_config.GetTemperaments().GetTemperament(name);
+    = temperaments.GetTemperamentIndex(found.GetName()) == 0
+    ? temperaments.GetTemperament(wxT("Equal temperament"))
+    : found;
+
   m_Temperament = temperament.GetName();
   SetTemperament(temperament);
 }
