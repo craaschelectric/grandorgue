@@ -182,7 +182,8 @@ void GORank::SetTemperament(const GOTemperament &temperament) {
 
 void GORank::UpdateTuning() {
   for (GOPipe *pPipe : m_Pipes) {
-    GOPipeUpdateCallback *pCallback = dynamic_cast<GOPipeUpdateCallback *>(pPipe);
+    GOPipeUpdateCallback *pCallback
+      = dynamic_cast<GOPipeUpdateCallback *>(pPipe);
 
     if (pCallback)
       pCallback->UpdateTuning();

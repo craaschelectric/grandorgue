@@ -227,8 +227,7 @@ void GOTestOrganController::TestMasterFineTuning() {
   controller->ProcessMidi(event);
   GOAssert(
     controller->GetExternalTuning() == 50.0f,
-    std::format(
-      "+50 cents expected, got {}", controller->GetExternalTuning()));
+    std::format("+50 cents expected, got {}", controller->GetExternalTuning()));
 
   /* 0x2000 - 100 is -1.2207 cents, applied as -1.2 */
   event.FromMidi({0xF0, 0x7F, 0x7F, 0x04, 0x03, 0x1C, 0x3F, 0xF7}, map);
