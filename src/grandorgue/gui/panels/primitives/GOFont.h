@@ -23,6 +23,11 @@ public:
   GOFont();
 
   const wxString &GetName() const { return m_Name; }
+  /**
+   * Sets the font face. A name ending with " Bold" (for example "Arial Bold")
+   * selects the face before it in bold weight. If the face is not installed,
+   * the previous face is kept.
+   */
   void SetName(const wxString &name);
   unsigned GetPoints() const { return m_Points; }
   void SetPoints(unsigned points);

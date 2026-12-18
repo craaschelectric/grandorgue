@@ -1,3 +1,4 @@
+- Added bold panel label fonts: a font name ending with " Bold" in the organ definition, for example DispLabelFontName=Arial Bold, draws the label in bold
 - Added a Startup tab to the MIDI dialog of stops, couplers, tremulants and switches with an Engaged on load and on General Cancel checkbox; saving no longer stores the current positions of the stops
 - Added automatic saving of organ settings and combinations as they change, without the stop and enclosure state, and a MIDI-assignable object that saves, exits and shuts down the computer
 - Added live audio group to output channel gains to the remote control server

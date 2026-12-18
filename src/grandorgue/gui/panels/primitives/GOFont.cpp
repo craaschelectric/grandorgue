@@ -14,11 +14,17 @@ GOFont::GOFont() : m_Name(), m_Points(0), m_Scale(0) {
 }
 
 void GOFont::SetName(const wxString &name) {
-  if (name == wxEmptyString)
-    return;
-  wxFont new_font = m_Font;
-  if (new_font.SetFaceName(name)) {
-    m_Font = new_font;
+  if (name != wxEmptyString) {
+    wxString faceName = name;
+    const bool isBold = faceName.EndsWith(wxT(" Bold"), &faceName);
+    wxFont newFont = m_Font;
+
+    // SetFaceName invalidates the font if the face is not installed, so the
+    // previous face is kept then
+    if (!newFont.SetFaceName(faceName))
+      newFont = m_Font;
+    newFont.SetWeight(isBold ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL);
+    m_Font = newFont;
     m_Name = name;
     m_Scale = 0;
   }
