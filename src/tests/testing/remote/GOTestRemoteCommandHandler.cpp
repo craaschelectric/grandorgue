@@ -103,6 +103,13 @@ public:
 
   GOPipeConfigNode *GetRootPipeConfigNode() override { return p_root; }
   wxString GetOrganName() override { return wxT("Test organ"); }
+  GORemoteCommandHandler::LoadStatus m_LoadStatus;
+  bool m_IsSoundOpen = true;
+
+  GORemoteCommandHandler::LoadStatus GetLoadStatus() override {
+    return m_LoadStatus;
+  }
+  bool IsSoundOpen() override { return m_IsSoundOpen; }
   float GetExternalTuning() override { return 0; }
   std::vector<wxString> GetAudioGroups() override {
     return {wxT("Main"), wxT("Echo")};
@@ -176,6 +183,7 @@ GOTestRemoteCommandHandler::~GOTestRemoteCommandHandler() {}
 void GOTestRemoteCommandHandler::run() {
   GO_RUN_TEST(TestTokenIsRequired())
   GO_RUN_TEST(TestNoOrgan())
+  GO_RUN_TEST(TestLoadStatus())
   GO_RUN_TEST(TestTree())
   GO_RUN_TEST(TestSelectGetSet())
   GO_RUN_TEST(TestRampDeltaRevert())
@@ -234,6 +242,55 @@ void GOTestRemoteCommandHandler::TestNoOrgan() {
     contains(
       handler.HandleLine("{\"cmd\":\"tree\"}", session), "no organ is open"),
     "tree should need an organ");
+}
+
+void GOTestRemoteCommandHandler::TestLoadStatus() {
+  using LoadState = GORemoteCommandHandler::LoadState;
+
+  TestTarget target;
+  GORemoteCommandHandler handler(target, wxEmptyString);
+  GORemoteCommandHandler::Session session = handler.CreateSession();
+  const std::string statusLine = "{\"cmd\":\"status\"}";
+
+  GOAssert(
+    contains(
+      handler.HandleLine(statusLine, session),
+      "\"load_state\":\"none\",\"load_percent\":0,\"load_error\":null,"
+      "\"sound_open\":true"),
+    "status should report that nothing is loaded");
+
+  target.m_LoadStatus = {LoadState::LOADING, 42, wxEmptyString};
+  target.m_IsSoundOpen = false;
+  GOAssert(
+    contains(
+      handler.HandleLine(statusLine, session),
+      "\"load_state\":\"loading\",\"load_percent\":42,\"load_error\":null,"
+      "\"sound_open\":false"),
+    "status should report the progress");
+  GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"save_config\"}", session),
+      "the organ is loading")
+      && target.m_NConfigSaves == 0,
+    "other commands should be refused while loading");
+
+  target.m_LoadStatus = {LoadState::FAILED, 42, wxT("no \"file\"")};
+  GOAssert(
+    contains(
+      handler.HandleLine(statusLine, session),
+      "\"load_state\":\"failed\",\"load_percent\":42,"
+      "\"load_error\":\"no \\\"file\\\"\""),
+    "status should report the reason of the failure");
+
+  target.m_LoadStatus = {LoadState::LOADED, 99, wxEmptyString};
+  GOAssert(
+    contains(
+      handler.HandleLine(statusLine, session), "\"load_state\":\"loaded\""),
+    "status should report that the organ is loaded");
+  GOAssert(
+    contains(
+      handler.HandleLine("{\"cmd\":\"save_config\"}", session), "\"ok\":true"),
+    "other commands should work after loading");
 }
 
 void GOTestRemoteCommandHandler::TestTree() {

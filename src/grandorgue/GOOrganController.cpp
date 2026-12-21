@@ -484,11 +484,12 @@ void GOOrganController::LoadObjects(GOProgressMonitor &monitor) {
           if (!obj->IsReady())
             wxLogError(obj->GetLoadError());
         }
-        GOMessageBox(
-          _("There are errors while loading the organ. See Log Messages."),
-          _("Load error"),
-          wxOK | wxICON_ERROR,
-          NULL);
+
+        const wxString errMsg
+          = _("There are errors while loading the organ. See Log Messages.");
+
+        monitor.ReportError(errMsg);
+        GOMessageBox(errMsg, _("Load error"), wxOK | wxICON_ERROR, NULL);
       } else {
         if (objectDistributor.IsComplete())
           m_Cacheable = true;
@@ -500,18 +501,18 @@ void GOOrganController::LoadObjects(GOProgressMonitor &monitor) {
       // ~ptr_vector stops all additional worker threads
     }
   } catch (const GOOutOfMemory &e) {
-    GOMessageBox(
-      _("Out of memory - only parts of the organ are loaded. Please "
-        "reduce memory footprint via the sample loading settings."),
-      _("Load error"),
-      wxOK | wxICON_ERROR,
-      NULL);
+    const wxString errMsg
+      = _("Out of memory - only parts of the organ are loaded. Please "
+          "reduce memory footprint via the sample loading settings.");
+
+    monitor.ReportError(errMsg);
+    GOMessageBox(errMsg, _("Load error"), wxOK | wxICON_ERROR, NULL);
   } catch (const GOLoadAborted &) {
-    GOMessageBox(
-      _("Load aborted by the user - only parts of the organ are loaded."),
-      _("Load error"),
-      wxOK | wxICON_ERROR,
-      NULL);
+    const wxString errMsg
+      = _("Load aborted by the user - only parts of the organ are loaded.");
+
+    monitor.ReportError(errMsg);
+    GOMessageBox(errMsg, _("Load error"), wxOK | wxICON_ERROR, NULL);
   }
 }
 

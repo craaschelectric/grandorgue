@@ -93,6 +93,36 @@ void GORemoteControlServer::SetOrganController(
   // A hold belongs to the organ that is being closed
   m_IsAutoSaveHeld = false;
   p_OrganController = pOrganController;
+  if (pOrganController)
+    m_LoadStatus.state = GORemoteCommandHandler::LoadState::LOADED;
+  else if (m_LoadStatus.state != GORemoteCommandHandler::LoadState::FAILED)
+    m_LoadStatus = {};
+}
+
+void GORemoteControlServer::OnLoadStarted() {
+  m_LoadStatus = {GORemoteCommandHandler::LoadState::LOADING, 0, wxEmptyString};
+}
+
+void GORemoteControlServer::OnLoadProgress(unsigned percent) {
+  const auto now = std::chrono::steady_clock::now();
+
+  m_LoadStatus.percent = percent;
+  if (now - m_LastServeTime >= LOADING_SERVE_INTERVAL) {
+    std::vector<wxSocketBase *> mpClosedSockets;
+
+    m_LastServeTime = now;
+    AcceptClients();
+    for (auto &entry : mo_clients)
+      if (!ReadClient(*entry.second))
+        mpClosedSockets.push_back(entry.first);
+    for (wxSocketBase *pSocket : mpClosedSockets)
+      CloseClient(pSocket);
+  }
+}
+
+void GORemoteControlServer::OnLoadError(const wxString &error) {
+  m_LoadStatus.state = GORemoteCommandHandler::LoadState::FAILED;
+  m_LoadStatus.error = error;
 }
 
 void GORemoteControlServer::UpdateAutoSaveHold() {
@@ -118,6 +148,8 @@ GOPipeConfigNode *GORemoteControlServer::GetRootPipeConfigNode() {
 wxString GORemoteControlServer::GetOrganName() {
   return p_OrganController ? p_OrganController->GetOrganName() : wxString();
 }
+
+bool GORemoteControlServer::IsSoundOpen() { return r_SoundSystem.IsOpen(); }
 
 float GORemoteControlServer::GetExternalTuning() {
   return p_OrganController ? p_OrganController->GetExternalTuning() : 0;
@@ -257,10 +289,15 @@ bool GORemoteControlServer::ApplyAudioSetup(
 }
 
 void GORemoteControlServer::OnServerEvent(wxSocketEvent &event) {
-  if (o_server && event.GetSocketEvent() == wxSOCKET_CONNECTION) {
-    wxSocketBase *pSocket = o_server->Accept(false);
+  if (event.GetSocketEvent() == wxSOCKET_CONNECTION)
+    AcceptClients();
+}
 
-    if (pSocket) {
+void GORemoteControlServer::AcceptClients() {
+  if (o_server) {
+    wxSocketBase *pSocket;
+
+    while ((pSocket = o_server->Accept(false))) {
       auto oClient = std::make_unique<Client>();
 
       oClient->pSocket = pSocket;

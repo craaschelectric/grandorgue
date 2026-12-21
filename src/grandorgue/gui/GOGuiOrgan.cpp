@@ -207,6 +207,7 @@ GOOrganController *GOGuiOrgan::LoadOrgan(
   } else {
     if (error != wxT("!")) {
       wxLogError(wxT("%s\n"), error.c_str());
+      monitor.ReportError(error);
       GOMessageBox(error, _("Load error"), wxOK | wxICON_ERROR, NULL);
     }
     CloseOrgan(); // also clears mp_controller

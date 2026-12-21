@@ -45,6 +45,7 @@
 #include "midi/GOMidiSystem.h"
 #include "midi/events/GOMidiEvent.h"
 #include "remote/GORemoteControlServer.h"
+#include "remote/GORemoteLoadMonitor.h"
 #include "sound/GOSoundSystem.h"
 #include "temperaments/GOTemperament.h"
 #include "threading/GOMutexLocker.h"
@@ -693,6 +694,7 @@ bool GOAppWindow::CloseOrgan(bool isForce) {
 void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
   if (mp_organ) {
     GOProgressDialog dlg;
+    GORemoteLoadMonitor monitor(dlg, *o_RemoteControl);
 
     /*
      * GOGuiOrgan::LoadOrgan() destroys the current controller before it builds
@@ -710,7 +712,8 @@ void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
     if (pOldController && pOldController->IsOrganStarted())
       pOldController->StopOrgan(r_SoundSystem);
 
-    p_OrganController = mp_organ->LoadOrgan(organ, cmb, m_IsGuiOnly, dlg);
+    o_RemoteControl->OnLoadStarted();
+    p_OrganController = mp_organ->LoadOrgan(organ, cmb, m_IsGuiOnly, monitor);
     OnIsModifiedChanged(false);
 
     if (p_OrganController)

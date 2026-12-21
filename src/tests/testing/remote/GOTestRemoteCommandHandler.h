@@ -21,6 +21,10 @@ private:
    * work */
   void TestNoOrgan();
 
+  /* status reports the load state, its progress and error, and other commands
+   * are refused while the organ is loading */
+  void TestLoadStatus();
+
   /* tree lists the windchests and ranks with the notes of their pipes */
   void TestTree();
 

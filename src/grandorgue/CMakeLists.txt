@@ -212,6 +212,7 @@ model/GOWindchest.cpp
 modification/GOModificationProxy.cpp
 remote/GORemoteCommandHandler.cpp
 remote/GORemoteControlServer.cpp
+remote/GORemoteLoadMonitor.cpp
 scheduler/GOScheduler.cpp
 scheduler/GOSchedulerThread.cpp
 sound/dsp-kernels/GOSoundConversions.cpp

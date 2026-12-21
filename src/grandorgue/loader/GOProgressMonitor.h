@@ -23,6 +23,12 @@ public:
     = 0;
   virtual void Reset(long max, const wxString &msg = wxEmptyString) = 0;
   virtual bool Update(unsigned value, const wxString &msg) = 0;
+
+  /**
+   * Called when the loading has failed or is incomplete
+   * @param msg the reason
+   */
+  virtual void ReportError(const wxString &msg) {}
 };
 
 #endif

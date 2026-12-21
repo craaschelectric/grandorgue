@@ -67,6 +67,30 @@ public:
     bool isFollowing;
   };
 
+  /** How far the organ is loaded */
+  enum class LoadState {
+    /** No organ is open */
+    NONE,
+    /** The organ is being loaded: only auth and status are executed */
+    LOADING,
+    /** The organ is loaded and can be played */
+    LOADED,
+    /** The organ could not be loaded */
+    FAILED
+  };
+
+  /** The progress and the result of the last load */
+  struct LoadStatus {
+    LoadState state = LoadState::NONE;
+    /** The progress while loading, 0 to 99 */
+    unsigned percent = 0;
+    /**
+     * Why the last load has failed or, with LOADED, is incomplete. Empty
+     * without errors
+     */
+    wxString error;
+  };
+
   /** What the commands act on. Implemented by the server for the live organ */
   class Target {
   public:
@@ -77,6 +101,12 @@ public:
 
     /** @return the name of the open organ, empty if none */
     virtual wxString GetOrganName() = 0;
+
+    /** @return how far the organ is loaded */
+    virtual LoadStatus GetLoadStatus() = 0;
+
+    /** @return whether the sound output is open */
+    virtual bool IsSoundOpen() = 0;
 
     /** @return the runtime pitch offset in cents from the tuning SysEx */
     virtual float GetExternalTuning() = 0;

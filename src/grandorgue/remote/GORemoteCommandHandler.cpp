@@ -34,6 +34,16 @@ std::string to_utf8(const wxString &str) {
   return std::string(utf8.data(), utf8.length());
 }
 
+/** @return the name of the load state in the protocol */
+std::string load_state_name(GORemoteCommandHandler::LoadState state) {
+  using LoadState = GORemoteCommandHandler::LoadState;
+
+  return state == LoadState::LOADING ? "loading"
+    : state == LoadState::LOADED     ? "loaded"
+    : state == LoadState::FAILED     ? "failed"
+                                     : "none";
+}
+
 /** @return the gain in dB, or null if the output is muted */
 std::string format_gain(float gainDb) {
   return GOAudioDeviceConfig::isEnabled(gainDb) ? format_number(gainDb)
@@ -224,13 +234,23 @@ bool GORemoteCommandHandler::Execute(
   } else if (!ioSession.isAuthorized)
     outResult = "not authorized: send auth first";
   else if (cmd == "status") {
+    const LoadStatus loadStatus = r_target.GetLoadStatus();
+
     isOk = true;
     outResult = ",\"organ\":"
       + (hasOrgan ? quoteJson(to_utf8(r_target.GetOrganName()))
                   : std::string("null"))
       + ",\"selected_notes\":" + format_notes(voicing.GetVoicedMidiNotes())
-      + ",\"tuning_offset\":" + std::to_string(r_target.GetExternalTuning());
-  } else if (cmd == "groups") {
+      + ",\"tuning_offset\":" + std::to_string(r_target.GetExternalTuning())
+      + ",\"load_state\":" + quoteJson(load_state_name(loadStatus.state))
+      + ",\"load_percent\":" + std::to_string(loadStatus.percent)
+      + ",\"load_error\":"
+      + (loadStatus.error.IsEmpty() ? std::string("null")
+                                    : quoteJson(to_utf8(loadStatus.error)))
+      + ",\"sound_open\":" + (r_target.IsSoundOpen() ? "true" : "false");
+  } else if (r_target.GetLoadStatus().state == LoadState::LOADING)
+    outResult = "the organ is loading";
+  else if (cmd == "groups") {
     std::string groups;
 
     for (const wxString &group : r_target.GetAudioGroups()) {
@@ -316,8 +336,7 @@ bool GORemoteCommandHandler::Execute(
       enclosures += "{\"name\":" + quoteJson(to_utf8(enclosure.name))
         + ",\"value\":" + std::to_string(enclosure.ownValue)
         + ",\"effective\":" + std::to_string(enclosure.effectiveValue)
-        + ",\"following\":" + (enclosure.isFollowing ? "true" : "false")
-        + "}";
+        + ",\"following\":" + (enclosure.isFollowing ? "true" : "false") + "}";
     }
     isOk = true;
     outResult = ",\"enclosures\":[" + enclosures + "]";
